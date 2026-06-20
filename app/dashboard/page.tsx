@@ -1,0 +1,279 @@
+export const dynamic = 'force-dynamic'
+
+import Link from 'next/link'
+import { prisma } from '@/lib/db'
+import { getDefaultOrg } from '@/lib/org'
+import { inr } from '@/lib/money'
+import { formatDate } from '@/lib/format'
+import { Chip } from '@/components/ui/Chip'
+
+async function getDashboardData() {
+  const org = await getDefaultOrg()
+  if (!org) return null
+
+  const today = new Date()
+  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
+  const endOfWeek = new Date(today)
+  endOfWeek.setDate(today.getDate() + 7)
+
+  const [invoices, activeVendors, unmatchedTxns, recentActivity] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { orgId: org.id },
+      include: { vendor: true },
+    }),
+    prisma.vendor.count({ where: { orgId: org.id, active: true } }),
+    prisma.bankTransaction.count({
+      where: { orgId: org.id, matchState: { in: ['unmatched', 'searching'] } },
+    }),
+    prisma.auditEvent.findMany({
+      where: { orgId: org.id },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+    }),
+  ])
+
+  let totalAP = 0
+  let openCount = 0
+  let overdueAmount = 0
+  let dueThisWeek = 0
+  let dueLater = 0
+  let paidThisMonth = 0
+  let paidThisMonthCount = 0
+  let pendingReviewCount = 0
+
+  const attention: Array<{ kind: string; title: string; sub: string; amount: number | null; href: string }> = []
+  const upcoming: Array<{
+    id: string; vendorName: string; number: string; amountRemaining: number; dueDate: string; status: string
+  }> = []
+
+  for (const inv of invoices) {
+    const remaining = Number(inv.total - inv.amountPaid)
+
+    if (['unpaid', 'partially_paid', 'overdue'].includes(inv.status)) {
+      totalAP += remaining
+      openCount++
+      if (inv.status === 'overdue') {
+        overdueAmount += remaining
+      } else if (inv.dueDate) {
+        const due = new Date(inv.dueDate)
+        if (due >= today && due <= endOfWeek) dueThisWeek += remaining
+        else if (due > endOfWeek) dueLater += remaining
+      }
+    }
+
+    if (inv.status === 'paid' && inv.updatedAt >= startOfMonth) {
+      paidThisMonth += Number(inv.total)
+      paidThisMonthCount++
+    }
+
+    if (inv.status === 'pending_review') {
+      pendingReviewCount++
+      attention.push({
+        kind: 'review',
+        title: `${inv.number} · ${inv.vendor.name}`,
+        sub: 'Extracted — confirm details',
+        amount: remaining,
+        href: `/invoices/${inv.id}`,
+      })
+    }
+
+    if (inv.status === 'overdue' && inv.dueDate) {
+      const daysOverdue = Math.floor((today.getTime() - new Date(inv.dueDate).getTime()) / 86400000)
+      attention.push({
+        kind: 'overdue',
+        title: `${inv.number} · ${inv.vendor.name}`,
+        sub: `Overdue by ${daysOverdue} day${daysOverdue !== 1 ? 's' : ''}`,
+        amount: remaining,
+        href: `/invoices/${inv.id}`,
+      })
+    }
+
+    if (!['paid', 'pending_review'].includes(inv.status) && inv.dueDate) {
+      upcoming.push({
+        id: inv.id,
+        vendorName: inv.vendor.name,
+        number: inv.number,
+        amountRemaining: remaining,
+        dueDate: inv.dueDate.toISOString().split('T')[0],
+        status: inv.status,
+      })
+    }
+  }
+
+  const suggestedHighCount = await prisma.matchSuggestion.count({
+    where: {
+      confidence: 'high',
+      isAccepted: null,
+      transaction: { orgId: org.id, matchState: 'suggested' },
+    },
+  })
+
+  if (suggestedHighCount > 0) {
+    attention.splice(pendingReviewCount, 0, {
+      kind: 'match',
+      title: `${suggestedHighCount} bank match${suggestedHighCount !== 1 ? 'es' : ''} awaiting approval`,
+      sub: 'Reconciliation',
+      amount: null,
+      href: '/reconciliation',
+    })
+  }
+
+  upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+
+  return {
+    summary: { totalAP, openCount, activeVendors, overdueAmount, dueThisWeek, dueLater, pendingReviewCount, unmatchedTxns, paidThisMonth, paidThisMonthCount },
+    attention: attention.slice(0, 6),
+    upcoming: upcoming.slice(0, 8),
+    recentActivity,
+  }
+}
+
+const kindDot: Record<string, string> = {
+  paid: '#2a7a48',
+  bank: '#2a5fd0',
+  pending: '#9a6212',
+  vendor: '#6b4bc4',
+}
+
+const attentionKindStyle: Record<string, { bg: string; color: string; label: string }> = {
+  review: { bg: '#fdf2e3', color: '#9a6212', label: 'REVIEW' },
+  match: { bg: '#eef2fd', color: '#2a5fd0', label: 'MATCH' },
+  overdue: { bg: '#fcecec', color: '#b3322b', label: 'OVERDUE' },
+}
+
+export default async function DashboardPage() {
+  const data = await getDashboardData()
+  if (!data) return <div style={{ padding: 32 }}>No org found.</div>
+
+  const { summary, attention, upcoming, recentActivity } = data
+
+  return (
+    <div style={{ padding: '24px', maxWidth: 1100 }}>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>Dashboard</h1>
+        <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '4px 0 0' }}>
+          {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+        </p>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginBottom: 20 }}>
+        <div style={{ gridColumn: 'span 2', background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>Total Accounts Payable</div>
+          <div style={{ fontSize: 28, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', letterSpacing: '-0.5px' }}>
+            {inr(summary.totalAP)}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{summary.openCount} open invoices</div>
+        </div>
+
+        <div style={{ background: '#fcecec', borderRadius: 12, padding: '16px 20px', border: '1px solid #f5d0ce' }}>
+          <div style={{ fontSize: 11.5, color: '#b3322b', fontWeight: 600, marginBottom: 5 }}>Overdue</div>
+          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: '#b3322b' }}>
+            {inr(summary.overdueAmount)}
+          </div>
+        </div>
+
+        <div style={{ background: '#fdf2e3', borderRadius: 12, padding: '16px 20px', border: '1px solid #f5deb3' }}>
+          <div style={{ fontSize: 11.5, color: '#9a6212', fontWeight: 600, marginBottom: 5 }}>Due This Week</div>
+          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: '#9a6212' }}>
+            {inr(summary.dueThisWeek)}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 24 }}>
+        {[
+          { label: 'Active vendors', value: summary.activeVendors, color: 'var(--text)', link: '/vendors' },
+          { label: 'Pending review', value: summary.pendingReviewCount, color: summary.pendingReviewCount > 0 ? '#9a6212' : 'var(--text)', link: '/invoices?status=pending_review' },
+          { label: 'Paid this month', value: summary.paidThisMonthCount, color: '#2a7a48', link: '/invoices?status=paid' },
+          { label: 'Unmatched txns', value: summary.unmatchedTxns, color: summary.unmatchedTxns > 0 ? '#2a5fd0' : 'var(--text)', link: '/reconciliation' },
+        ].map((stat) => (
+          <Link
+            key={stat.label}
+            href={stat.link}
+            style={{ background: 'var(--surface)', borderRadius: 10, padding: '14px 18px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', textDecoration: 'none' }}
+          >
+            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: stat.color }}>{stat.value}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{stat.label}</div>
+          </Link>
+        ))}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 24 }}>
+        {attention.length > 0 && (
+          <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Needs your attention</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {attention.map((item, i) => {
+                const ks = attentionKindStyle[item.kind]
+                return (
+                  <Link key={i} href={item.href} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--surface2)', border: '1px solid var(--border3)', textDecoration: 'none' }}>
+                    <span style={{ padding: '2px 6px', borderRadius: 4, background: ks.bg, color: ks.color, fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{ks.label}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{item.sub}</div>
+                    </div>
+                    {item.amount !== null && (
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>
+                        {inr(item.amount)}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Recent activity</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {recentActivity.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>No recent activity.</div>}
+            {recentActivity.map((event) => (
+              <div key={String(event.id)} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#9aa0aa', marginTop: 4, flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text)' }}>{event.message}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
+                    {new Date(event.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {upcoming.length > 0 && (
+        <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border3)' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Upcoming payments</span>
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ background: 'var(--surface2)' }}>
+                {['Vendor', 'Invoice #', 'Amount remaining', 'Due date', 'Status'].map((h) => (
+                  <th key={h} style={{ padding: '8px 16px', textAlign: 'left', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border3)' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {upcoming.map((row) => (
+                <tr key={row.id} style={{ borderBottom: '1px solid var(--border3)' }}>
+                  <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text)' }}>{row.vendorName}</td>
+                  <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>
+                    <Link href={`/invoices/${row.id}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>{row.number}</Link>
+                  </td>
+                  <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{inr(row.amountRemaining)}</td>
+                  <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{formatDate(row.dueDate)}</td>
+                  <td style={{ padding: '10px 16px' }}>
+                    <Chip status={row.status as 'unpaid' | 'overdue' | 'partially_paid'} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

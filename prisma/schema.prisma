@@ -1,0 +1,262 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Org {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  appUsers           AppUser[]
+  vendors            Vendor[]
+  invoices           Invoice[]
+  companyBankAccounts CompanyBankAccount[]
+  bankStatements     BankStatement[]
+  bankTransactions   BankTransaction[]
+  payments           Payment[]
+  auditEvents        AuditEvent[]
+  invoiceExtractions InvoiceExtraction[]
+
+  @@map("org")
+}
+
+model AppUser {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  name      String
+  email     String   @unique
+  role      String   @default("finance_ops")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org                Org                 @relation(fields: [orgId], references: [id])
+  auditEvents        AuditEvent[]
+  invoiceExtractions InvoiceExtraction[]
+
+  @@index([orgId])
+  @@map("app_user")
+}
+
+model Vendor {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  name      String
+  gstin     String?
+  email     String?
+  phone     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  org          Org                  @relation(fields: [orgId], references: [id])
+  bankAccounts VendorBankAccount[]
+  invoices     Invoice[]
+  extractions  InvoiceExtraction[]
+
+  @@index([orgId])
+  @@index([orgId, active])
+  @@map("vendor")
+}
+
+model VendorBankAccount {
+  id        String   @id @default(uuid())
+  vendorId  String   @map("vendor_id")
+  bankName  String   @map("bank_name")
+  last4     String
+  ifsc      String?
+  nickname  String?
+  isPrimary Boolean  @default(false) @map("is_primary")
+  active    Boolean  @default(true)
+  addedAt   DateTime @default(now()) @map("added_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId])
+  @@map("vendor_bank_account")
+}
+
+enum InvoiceStatus {
+  pending_review
+  unpaid
+  partially_paid
+  overdue
+  paid
+}
+
+model Invoice {
+  id          String        @id @default(uuid())
+  orgId       String        @map("org_id")
+  vendorId    String        @map("vendor_id")
+  number      String
+  issueDate   DateTime      @map("issue_date") @db.Date
+  dueDate     DateTime?     @map("due_date") @db.Date
+  subtotal    BigInt
+  tax         BigInt        @default(0)
+  total       BigInt
+  amountPaid  BigInt        @default(0) @map("amount_paid")
+  status      InvoiceStatus @default(pending_review)
+  paidVia     String?       @map("paid_via")
+  source      String        @default("manual")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  org              Org                @relation(fields: [orgId], references: [id])
+  vendor           Vendor             @relation(fields: [vendorId], references: [id])
+  payments         Payment[]
+  matchSuggestions MatchSuggestion[]
+  extractions      InvoiceExtraction[]
+
+  @@unique([orgId, vendorId, number])
+  @@index([orgId, status])
+  @@index([vendorId])
+  @@index([orgId, dueDate])
+  @@map("invoice")
+}
+
+model CompanyBankAccount {
+  id            String    @id @default(uuid())
+  orgId         String    @map("org_id")
+  bankName      String    @map("bank_name")
+  accountLabel  String?   @map("account_label")
+  nickname      String?
+  last4         String
+  ifsc          String?
+  balance       BigInt?
+  balanceAsOf   DateTime? @map("balance_as_of")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  org        Org             @relation(fields: [orgId], references: [id])
+  statements BankStatement[]
+
+  @@map("company_bank_account")
+}
+
+model BankStatement {
+  id            String    @id @default(uuid())
+  orgId         String    @map("org_id")
+  companyAcctId String    @map("company_acct_id")
+  periodLabel   String    @map("period_label")
+  periodStart   DateTime? @map("period_start") @db.Date
+  periodEnd     DateTime? @map("period_end") @db.Date
+  uploadedAt    DateTime  @default(now()) @map("uploaded_at")
+  source        String    @default("csv")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  org          Org               @relation(fields: [orgId], references: [id])
+  companyAcct  CompanyBankAccount @relation(fields: [companyAcctId], references: [id])
+  transactions BankTransaction[]
+
+  @@index([orgId])
+  @@map("bank_statement")
+}
+
+enum MatchState {
+  unmatched
+  suggested
+  searching
+  confirmed
+  ignored
+}
+
+model BankTransaction {
+  id          String     @id @default(uuid())
+  orgId       String     @map("org_id")
+  statementId String     @map("statement_id")
+  txnDate     DateTime   @map("txn_date") @db.Date
+  description String
+  amount      BigInt
+  direction   String     @default("debit")
+  matchState  MatchState @default(unmatched) @map("match_state")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  org         Org               @relation(fields: [orgId], references: [id])
+  statement   BankStatement     @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  suggestions MatchSuggestion[]
+  payments    Payment[]
+
+  @@index([statementId])
+  @@index([orgId, matchState])
+  @@map("bank_transaction")
+}
+
+enum MatchConfidence {
+  high
+  medium
+  low
+}
+
+model MatchSuggestion {
+  id         String          @id @default(uuid())
+  txnId      String          @map("txn_id")
+  invoiceId  String?         @map("invoice_id")
+  confidence MatchConfidence
+  reason     String?
+  isAccepted Boolean?        @map("is_accepted")
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  transaction BankTransaction @relation(fields: [txnId], references: [id], onDelete: Cascade)
+  invoice     Invoice?        @relation(fields: [invoiceId], references: [id])
+
+  @@index([txnId])
+  @@map("match_suggestion")
+}
+
+model Payment {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  invoiceId  String   @map("invoice_id")
+  txnId      String?  @map("txn_id")
+  amount     BigInt
+  paidOn     DateTime @map("paid_on") @db.Date
+  recordedBy String?  @map("recorded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org     Org              @relation(fields: [orgId], references: [id])
+  invoice Invoice          @relation(fields: [invoiceId], references: [id])
+  txn     BankTransaction? @relation(fields: [txnId], references: [id])
+
+  @@index([invoiceId])
+  @@map("payment")
+}
+
+model AuditEvent {
+  id         BigInt   @id @default(autoincrement())
+  orgId      String   @map("org_id")
+  actorId    String?  @map("actor_id")
+  kind       String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  message    String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org   Org      @relation(fields: [orgId], references: [id])
+  actor AppUser? @relation(fields: [actorId], references: [id])
+
+  @@index([orgId, createdAt(sort: Desc)])
+  @@map("audit_event")
+}
+
+model InvoiceExtraction {
+  id              String   @id @default(uuid())
+  orgId           String   @map("org_id")
+  uploadedBy      String?  @map("uploaded_by")
+  fileUrl         String?  @map("file_url")
+  raw             Json
+  matchedVendorId String?  @map("matched_vendor_id")
+  status          String   @default("awaiting_review")
+  invoiceId       String?  @map("invoice_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  org           Org      @relation(fields: [orgId], references: [id])
+  uploadedByUser AppUser? @relation(fields: [uploadedBy], references: [id])
+  matchedVendor  Vendor?  @relation(fields: [matchedVendorId], references: [id])
+  invoice        Invoice? @relation(fields: [invoiceId], references: [id])
+
+  @@index([orgId, status])
+  @@map("invoice_extraction")
+}

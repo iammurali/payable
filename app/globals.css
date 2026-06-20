@@ -1,26 +1,51 @@
+@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --brand: #2a5fd0;
+  --brand-tint: #eef2fd;
+  --brand-tint2: #e7ecf9;
+  --text: #181b1f;
+  --text-muted: #828993;
+  --text-muted2: #9aa0aa;
+  --text-mid: #3f4651;
+  --text-mid2: #646b75;
+  --app-bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface2: #fbfbfc;
+  --border: #e6e8ec;
+  --border2: #eef0f3;
+  --border3: #f1f2f5;
+  --success-bg: #e9f6ee;
+  --success-text: #2a7a48;
+  --warning-bg: #fdf2e3;
+  --warning-bg2: #fdf6ea;
+  --warning-text: #9a6212;
+  --danger-bg: #fcecec;
+  --danger-text: #b3322b;
+  --purple-bg: #f1edfb;
+  --purple-text: #6b4bc4;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--app-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
+}
+
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: inherit;
 }
