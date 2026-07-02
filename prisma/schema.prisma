@@ -102,6 +102,8 @@ model Invoice {
   status      InvoiceStatus @default(pending_review)
   paidVia     String?       @map("paid_via")
   source      String        @default("manual")
+  fileUrl     String?       @map("file_url")
+  fileType    String?       @map("file_type")
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at")
 
@@ -246,9 +248,11 @@ model InvoiceExtraction {
   orgId           String   @map("org_id")
   uploadedBy      String?  @map("uploaded_by")
   fileUrl         String?  @map("file_url")
-  raw             Json
+  fileType        String?  @map("file_type")
+  rawText         String?  @map("raw_text")
+  raw             Json?
   matchedVendorId String?  @map("matched_vendor_id")
-  status          String   @default("awaiting_review")
+  status          String   @default("pending_ai")
   invoiceId       String?  @map("invoice_id")
   createdAt       DateTime @default(now()) @map("created_at")
 

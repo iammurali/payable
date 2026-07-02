@@ -156,8 +156,8 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginBottom: 20 }}>
-        <div style={{ gridColumn: 'span 2', background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+      <div className="rg-summary" style={{ marginBottom: 20 }}>
+        <div className="span-2" style={{ background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>Total Accounts Payable</div>
           <div style={{ fontSize: 28, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', letterSpacing: '-0.5px' }}>
             {inr(summary.totalAP)}
@@ -180,7 +180,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 24 }}>
+      <div className="rg-stats" style={{ marginBottom: 24 }}>
         {[
           { label: 'Active vendors', value: summary.activeVendors, color: 'var(--text)', link: '/vendors' },
           { label: 'Pending review', value: summary.pendingReviewCount, color: summary.pendingReviewCount > 0 ? '#9a6212' : 'var(--text)', link: '/invoices?status=pending_review' },
@@ -198,8 +198,8 @@ export default async function DashboardPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 24 }}>
-        {attention.length > 0 && (
+      {attention.length > 0 ? (
+        <div className="rg-2" style={{ marginBottom: 24 }}>
           <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Needs your attention</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -222,9 +222,27 @@ export default async function DashboardPage() {
               })}
             </div>
           </div>
-        )}
 
-        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Recent activity</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {recentActivity.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>No recent activity.</div>}
+              {recentActivity.map((event) => (
+                <div key={String(event.id)} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#9aa0aa', marginTop: 4, flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text)' }}>{event.message}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
+                      {new Date(event.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '18px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', marginBottom: 24 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Recent activity</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {recentActivity.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>No recent activity.</div>}
@@ -241,7 +259,7 @@ export default async function DashboardPage() {
             ))}
           </div>
         </div>
-      </div>
+      )}
 
       {upcoming.length > 0 && (
         <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>

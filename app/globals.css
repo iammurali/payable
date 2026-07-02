@@ -49,3 +49,34 @@ input, select, textarea, button {
   font-family: inherit;
   font-size: inherit;
 }
+
+/* ── Responsive layout helpers ── */
+.rg-4  { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rg-2  { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rg-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rg-summary { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px; }
+.span-2 { grid-column: span 2; }
+
+@media (max-width: 900px) {
+  .rg-4     { grid-template-columns: 1fr 1fr; }
+  .rg-stats { grid-template-columns: 1fr 1fr; }
+  .rg-summary { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .rg-4     { grid-template-columns: 1fr; }
+  .rg-2     { grid-template-columns: 1fr; }
+  .rg-stats { grid-template-columns: 1fr 1fr; }
+  .rg-summary { grid-template-columns: 1fr 1fr; }
+  .span-2   { grid-column: span 2; }
+}
+
+/* ── Responsive sidebar ── */
+.sidebar       { width: 220px; transition: width 0.18s ease; }
+.sidebar.collapsed { width: 52px; }
+.sidebar-label { display: block; }
+
+@media (max-width: 768px) {
+  .sidebar       { width: 52px !important; }
+  .sidebar-label { display: none !important; }
+  .sidebar-upload-label { display: none !important; }
+}

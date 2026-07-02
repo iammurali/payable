@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
+import { Prisma } from '@/app/generated/prisma/client'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         amountPaid: BigInt(0),
         status: 'unpaid',
         source: 'upload',
+        fileUrl: extraction.fileUrl ?? null,
+        fileType: extraction.fileType ?? null,
       },
     })
 
@@ -73,6 +76,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({ invoiceId: invoice.id })
   } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'An invoice with this number already exists for this vendor. Change the invoice number to save it.' },
+        { status: 409 },
+      )
+    }
     console.error(e)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

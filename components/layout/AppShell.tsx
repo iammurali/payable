@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
 const navItems = [
   {
@@ -40,6 +40,17 @@ const navItems = [
     ),
   },
   {
+    href: '/extractions',
+    label: 'Bill Queue',
+    icon: (
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <path d="M2 4h12M2 8h8M2 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="13" cy="11.5" r="2.5" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M12.2 11.5l.6.6 1.2-1.1" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
     href: '/reconciliation',
     label: 'Bank Reconciliation',
     icon: (
@@ -56,17 +67,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const pathname = usePathname()
 
+  useEffect(() => {
+    function onResize() { if (window.innerWidth < 768) setCollapsed(true) }
+    onResize()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   return (
     <div className="flex h-full" style={{ background: 'var(--app-bg)' }}>
       <aside
+        className={`sidebar${collapsed ? ' collapsed' : ''}`}
         style={{
-          width: collapsed ? 52 : 220,
           background: 'var(--surface)',
           borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           flexShrink: 0,
-          transition: 'width 0.18s ease',
           overflow: 'hidden',
         }}
       >
@@ -284,7 +301,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </svg>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
             <div
               style={{
                 width: 28,

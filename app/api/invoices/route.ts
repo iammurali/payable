@@ -23,6 +23,10 @@ export async function GET(req: NextRequest) {
         { vendor: { name: { contains: q, mode: 'insensitive' } } },
       ]
     }
+    const vendorId = searchParams.get('vendorId')
+    const number = searchParams.get('number')
+    if (vendorId) where.vendorId = vendorId
+    if (number) where.number = { equals: number, mode: 'insensitive' }
 
     const [items, totalCount] = await Promise.all([
       prisma.invoice.findMany({

@@ -63,6 +63,8 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     timeline: buildTimeline(inv),
   }
 
+  const hasDoc = !!inv.fileUrl
+
   return (
     <div style={{ padding: '24px' }}>
       <div style={{ marginBottom: 16 }}>
@@ -72,7 +74,24 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: '6px 0 0' }}>Invoice {inv.number}</h1>
       </div>
 
-      <InvoiceDetail invoice={invoiceData} />
+      <div style={{ display: 'grid', gridTemplateColumns: hasDoc ? '1fr 420px' : '1fr', gap: 20, alignItems: 'start' }}>
+        <InvoiceDetail invoice={invoiceData} />
+
+        {hasDoc && (
+          <div style={{ position: 'sticky', top: 16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>Source document</span>
+              <a href={inv.fileUrl!} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: 'var(--brand)', textDecoration: 'none', fontWeight: 500 }}>Open ↗</a>
+            </div>
+            {inv.fileType === 'image' ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={inv.fileUrl!} alt="Source invoice" style={{ width: '100%', display: 'block', maxHeight: 600, objectFit: 'contain', background: '#f6f7f9' }} />
+            ) : (
+              <iframe src={inv.fileUrl!} style={{ width: '100%', height: 560, border: 'none', display: 'block' }} title="Source invoice PDF" />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

@@ -122,3 +122,27 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params
+    const org = await getDefaultOrg()
+    if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
+
+    const inv = await prisma.invoice.findUnique({ where: { id } })
+    if (!inv || inv.orgId !== org.id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    // Unlink extractions, clear match suggestions, delete payments, then delete invoice
+    await prisma.$transaction([
+      prisma.invoiceExtraction.updateMany({ where: { invoiceId: id }, data: { invoiceId: null, status: 'awaiting_review' } }),
+      prisma.matchSuggestion.deleteMany({ where: { invoiceId: id } }),
+      prisma.payment.deleteMany({ where: { invoiceId: id } }),
+      prisma.invoice.delete({ where: { id } }),
+    ])
+
+    return NextResponse.json({ deleted: true })
+  } catch (e) {
+    console.error(e)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}

@@ -31,6 +31,8 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
   const [payAmount, setPayAmount] = useState('')
   const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0])
   const [paying, setPaying] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const [form, setForm] = useState({
     number: invoice.number,
@@ -83,6 +85,16 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
     }
   }
 
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await fetch(`/api/invoices/${invoice.id}`, { method: 'DELETE' })
+      router.push('/invoices')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const field = (label: string, val: React.ReactNode) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border3)' }}>
       <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 500 }}>{label}</span>
@@ -101,13 +113,39 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <Chip status={invoice.status as 'unpaid' | 'paid' | 'overdue' | 'partially_paid' | 'pending_review'} />
-              {!editing && (
+              {!editing && !confirmDelete && (
                 <button
                   onClick={() => setEditing(true)}
                   style={{ padding: '5px 12px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', cursor: 'pointer', fontSize: 12.5, color: 'var(--text-mid)' }}
                 >
                   Edit
                 </button>
+              )}
+              {!editing && !confirmDelete && (
+                <button
+                  onClick={() => setConfirmDelete(true)}
+                  style={{ padding: '5px 12px', border: '1px solid #fca5a5', borderRadius: 6, background: 'var(--surface)', cursor: 'pointer', fontSize: 12.5, color: '#dc2626' }}
+                >
+                  Delete
+                </button>
+              )}
+              {confirmDelete && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 500 }}>Delete this invoice?</span>
+                  <button
+                    onClick={handleDelete}
+                    disabled={deleting}
+                    style={{ padding: '5px 12px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}
+                  >
+                    {deleting ? 'Deleting…' : 'Yes, delete'}
+                  </button>
+                  <button
+                    onClick={() => setConfirmDelete(false)}
+                    style={{ padding: '5px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', cursor: 'pointer', fontSize: 12.5, color: 'var(--text-mid)' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
               )}
             </div>
           </div>
