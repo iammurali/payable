@@ -97,7 +97,7 @@ export default function UploadPage() {
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
             {selectedFiles.map(f => (
               <div key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', background: 'var(--surface2)', borderRadius: 7 }}>
-                <span style={{ fontSize: 9, background: f.type === 'application/pdf' ? '#fee2e2' : '#dbeafe', color: f.type === 'application/pdf' ? '#991b1b' : '#1e3a8a', padding: '2px 6px', borderRadius: 4, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0 }}>
+                <span style={{ fontSize: 9, background: f.type === 'application/pdf' ? 'var(--danger-bg)' : 'var(--ext-review-bg)', color: f.type === 'application/pdf' ? 'var(--danger-text)' : 'var(--ext-review-color)', padding: '2px 6px', borderRadius: 4, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0 }}>
                   {f.type === 'application/pdf' ? 'pdf' : 'img'}
                 </span>
                 <span style={{ flex: 1, fontSize: 12.5, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
@@ -113,7 +113,7 @@ export default function UploadPage() {
         )}
 
         {uploadError && (
-          <div style={{ marginTop: 12, padding: '10px 14px', background: '#fcecec', border: '1px solid #f5c6c4', borderRadius: 8, fontSize: 12.5, color: '#b3322b' }}>
+          <div style={{ marginTop: 12, padding: '10px 14px', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: 8, fontSize: 12.5, color: 'var(--danger-text)' }}>
             {uploadError}
           </div>
         )}

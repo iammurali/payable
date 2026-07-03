@@ -4,6 +4,23 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
 
+function useDarkMode() {
+  const [dark, setDark] = useState(false)
+  useEffect(() => {
+    const saved = localStorage.getItem('theme')
+    const isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    setDark(isDark)
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+  }, [])
+  function toggle() {
+    const next = !dark
+    setDark(next)
+    document.documentElement.dataset.theme = next ? 'dark' : 'light'
+    localStorage.setItem('theme', next ? 'dark' : 'light')
+  }
+  return { dark, toggle }
+}
+
 const navItems = [
   {
     href: '/dashboard',
@@ -66,6 +83,7 @@ const navItems = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const pathname = usePathname()
+  const { dark, toggle } = useDarkMode()
 
   useEffect(() => {
     function onResize() { if (window.innerWidth < 768) setCollapsed(true) }
@@ -282,6 +300,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <button
+            onClick={toggle}
+            title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
             style={{
               width: 32,
               height: 32,
@@ -295,10 +315,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               color: 'var(--text-mid)',
             }}
           >
-            <svg width="15" height="15" fill="none" viewBox="0 0 15 15">
-              <path d="M7.5 1.5a5 5 0 0 1 5 5c0 2.5-.5 3.5-2.5 5.5l-2.5.5-2.5-.5C2.5 10 2 9 2 6.5a5 5 0 0 1 5.5-5z" stroke="currentColor" strokeWidth="1.3" />
-              <path d="M5.5 12.5a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-            </svg>
+            {dark ? (
+              <svg width="15" height="15" fill="none" viewBox="0 0 15 15">
+                <circle cx="7.5" cy="7.5" r="3" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M7.5 1v1.5M7.5 12.5V14M1 7.5h1.5M12.5 7.5H14M3.1 3.1l1.05 1.05M10.85 10.85l1.05 1.05M3.1 11.9l1.05-1.05M10.85 4.15l1.05-1.05" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+                <path d="M12 8.5A5.5 5.5 0 0 1 5.5 2a5.5 5.5 0 1 0 6.5 6.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>

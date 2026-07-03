@@ -98,10 +98,10 @@ export default async function VendorsPage() {
                   <span style={{
                     display: 'inline-flex', alignItems: 'center', gap: 5,
                     padding: '2px 8px', borderRadius: 99, fontSize: 11.5, fontWeight: 600,
-                    background: v.active ? '#e9f6ee' : '#f1f2f5',
-                    color: v.active ? '#2a7a48' : '#646b75',
+                    background: v.active ? 'var(--chip-paid-bg)' : 'var(--chip-unpaid-bg)',
+                    color: v.active ? 'var(--chip-paid-color)' : 'var(--chip-unpaid-color)',
                   }}>
-                    <span style={{ width: 5, height: 5, borderRadius: '50%', background: v.active ? '#2a7a48' : '#9aa0aa' }} />
+                    <span style={{ width: 5, height: 5, borderRadius: '50%', background: v.active ? 'var(--chip-paid-color)' : 'var(--chip-unpaid-dot)' }} />
                     {v.active ? 'Active' : 'Inactive'}
                   </span>
                 </td>

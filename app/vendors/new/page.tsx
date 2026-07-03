@@ -95,7 +95,7 @@ export default function NewVendorPage() {
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 14 }}>Vendor details</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <label style={labelStyle}>Name <span style={{ color: '#b3322b' }}>*</span></label>
+              <label style={labelStyle}>Name <span style={{ color: 'var(--danger-text)' }}>*</span></label>
               <input type="text" required value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder="e.g. Acme Packaging Pvt Ltd" />
             </div>
             <div>
@@ -136,7 +136,7 @@ export default function NewVendorPage() {
                     Primary
                   </label>
                   {accounts.length > 1 && (
-                    <button type="button" onClick={() => removeAccount(idx)} style={{ fontSize: 11.5, color: '#b3322b', background: 'none', border: 'none', cursor: 'pointer' }}>Remove</button>
+                    <button type="button" onClick={() => removeAccount(idx)} style={{ fontSize: 11.5, color: 'var(--danger-text)', background: 'none', border: 'none', cursor: 'pointer' }}>Remove</button>
                   )}
                 </div>
               </div>

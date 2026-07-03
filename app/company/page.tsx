@@ -5,6 +5,7 @@ import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
 import { formatDate } from '@/lib/format'
 import Link from 'next/link'
+import { StatementUploadForm } from '@/components/StatementUploadForm'
 
 async function getCompanyData() {
   const org = await getDefaultOrg()
@@ -84,39 +85,7 @@ export default async function CompanyPage() {
           )}
         </div>
 
-        <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '18px 20px' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>Quick actions</div>
-          <Link
-            href="/company"
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: '8px 12px', borderRadius: 8, background: 'var(--surface2)',
-              border: '1px solid var(--border3)', textDecoration: 'none',
-              color: 'var(--text)', fontSize: 13, marginBottom: 8,
-            }}
-          >
-            <svg width="15" height="15" fill="none" viewBox="0 0 15 15">
-              <rect x="1" y="3" width="13" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-              <path d="M5 3V2a2 2 0 0 1 5 0v1" stroke="currentColor" strokeWidth="1.3" />
-            </svg>
-            Upload bank statement
-          </Link>
-          <Link
-            href="/reconciliation"
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: '8px 12px', borderRadius: 8, background: 'var(--surface2)',
-              border: '1px solid var(--border3)', textDecoration: 'none',
-              color: 'var(--text)', fontSize: 13,
-            }}
-          >
-            <svg width="15" height="15" fill="none" viewBox="0 0 15 15">
-              <path d="M3 8l3 3 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              <rect x="1" y="1" width="13" height="13" rx="2" stroke="currentColor" strokeWidth="1.3" />
-            </svg>
-            Go to reconciliation
-          </Link>
-        </div>
+        <StatementUploadForm />
       </div>
 
       <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>
@@ -146,7 +115,7 @@ export default async function CompanyPage() {
                   <td style={{ padding: '10px 16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 80, height: 5, borderRadius: 99, background: 'var(--border)', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', background: '#2a7a48', borderRadius: 99, width: `${rate}%` }} />
+                        <div style={{ height: '100%', background: 'var(--success-text)', borderRadius: 99, width: `${rate}%` }} />
                       </div>
                       <span style={{ fontSize: 12, color: 'var(--text-mid)', fontFamily: "'JetBrains Mono', monospace" }}>{rate}%</span>
                     </div>

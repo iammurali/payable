@@ -1,11 +1,11 @@
 export type StatusType = 'pending_review' | 'unpaid' | 'partially_paid' | 'overdue' | 'paid'
 
 const config: Record<StatusType, { bg: string; color: string; dot: string; label: string }> = {
-  paid: { bg: '#e9f6ee', color: '#2a7a48', dot: '#2a7a48', label: 'Paid' },
-  unpaid: { bg: '#f1f2f5', color: '#646b75', dot: '#9aa0aa', label: 'Unpaid' },
-  overdue: { bg: '#fcecec', color: '#b3322b', dot: '#b3322b', label: 'Overdue' },
-  partially_paid: { bg: '#f1edfb', color: '#6b4bc4', dot: '#6b4bc4', label: 'Partial' },
-  pending_review: { bg: '#fdf2e3', color: '#9a6212', dot: '#9a6212', label: 'Pending' },
+  paid:           { bg: 'var(--chip-paid-bg)',     color: 'var(--chip-paid-color)',     dot: 'var(--chip-paid-color)',     label: 'Paid' },
+  unpaid:         { bg: 'var(--chip-unpaid-bg)',   color: 'var(--chip-unpaid-color)',   dot: 'var(--chip-unpaid-dot)',     label: 'Unpaid' },
+  overdue:        { bg: 'var(--chip-overdue-bg)',  color: 'var(--chip-overdue-color)',  dot: 'var(--chip-overdue-color)',  label: 'Overdue' },
+  partially_paid: { bg: 'var(--chip-partial-bg)',  color: 'var(--chip-partial-color)',  dot: 'var(--chip-partial-color)',  label: 'Partial' },
+  pending_review: { bg: 'var(--chip-pending-bg)',  color: 'var(--chip-pending-color)',  dot: 'var(--chip-pending-color)',  label: 'Pending' },
 }
 
 export function Chip({ status }: { status: StatusType }) {

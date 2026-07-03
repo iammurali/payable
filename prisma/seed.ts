@@ -629,6 +629,7 @@ async function main() {
   await prisma.payment.create({
     data: {
       orgId: org.id,
+      vendorId: inv5.vendorId,
       invoiceId: inv5.id,
       txnId: txn1.id,
       amount: BigInt(9600000),
@@ -640,6 +641,7 @@ async function main() {
   await prisma.payment.create({
     data: {
       orgId: org.id,
+      vendorId: inv12.vendorId,
       invoiceId: inv12.id,
       txnId: txn2.id,
       amount: BigInt(1000000),
@@ -651,6 +653,7 @@ async function main() {
   await prisma.payment.create({
     data: {
       orgId: org.id,
+      vendorId: inv7.vendorId,
       invoiceId: inv7.id,
       txnId: txn7.id,
       amount: BigInt(1425000),
@@ -662,6 +665,7 @@ async function main() {
   await prisma.payment.create({
     data: {
       orgId: org.id,
+      vendorId: inv11.vendorId,
       invoiceId: inv11.id,
       txnId: null,
       amount: BigInt(6200000),

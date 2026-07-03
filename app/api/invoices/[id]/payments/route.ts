@@ -40,6 +40,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await tx.payment.create({
         data: {
           orgId: org.id,
+          vendorId: inv.vendorId,
           invoiceId: id,
           txnId: txnId ?? null,
           amount: BigInt(amount),

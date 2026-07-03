@@ -103,7 +103,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
   )
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16, alignItems: 'start' }}>
+    <div className="invoice-inner-grid">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '20px 24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -124,18 +124,18 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
               {!editing && !confirmDelete && (
                 <button
                   onClick={() => setConfirmDelete(true)}
-                  style={{ padding: '5px 12px', border: '1px solid #fca5a5', borderRadius: 6, background: 'var(--surface)', cursor: 'pointer', fontSize: 12.5, color: '#dc2626' }}
+                  style={{ padding: '5px 12px', border: '1px solid var(--delete-border)', borderRadius: 6, background: 'var(--surface)', cursor: 'pointer', fontSize: 12.5, color: 'var(--delete-color)' }}
                 >
                   Delete
                 </button>
               )}
               {confirmDelete && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 500 }}>Delete this invoice?</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--delete-color)', fontWeight: 500 }}>Delete this invoice?</span>
                   <button
                     onClick={handleDelete}
                     disabled={deleting}
-                    style={{ padding: '5px 12px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}
+                    style={{ padding: '5px 12px', background: 'var(--delete-color)', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}
                   >
                     {deleting ? 'Deleting…' : 'Yes, delete'}
                   </button>
@@ -202,8 +202,8 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
           {field('Subtotal', <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{inr(invoice.subtotal)}</span>)}
           {field('Tax (GST)', <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{inr(invoice.tax)}</span>)}
           {field('Total', <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: 14 }}>{inr(invoice.total)}</span>)}
-          {field('Paid', <span style={{ fontFamily: "'JetBrains Mono', monospace", color: '#2a7a48' }}>{inr(invoice.amountPaid)}</span>)}
-          {field('Remaining', <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, color: invoice.amountRemaining > 0 ? '#b3322b' : '#2a7a48' }}>{inr(invoice.amountRemaining)}</span>)}
+          {field('Paid', <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--success-text)' }}>{inr(invoice.amountPaid)}</span>)}
+          {field('Remaining', <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, color: invoice.amountRemaining > 0 ? 'var(--danger-text)' : 'var(--success-text)' }}>{inr(invoice.amountRemaining)}</span>)}
           {invoice.paidVia && field('Paid via', invoice.paidVia)}
 
           {invoice.payToAccount && (

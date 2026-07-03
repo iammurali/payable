@@ -20,7 +20,21 @@ export async function GET() {
       prisma.vendor.count({ where: { orgId: org.id, active: true } }),
       prisma.invoice.count({ where: { orgId: org.id, status: 'pending_review' } }),
       prisma.bankTransaction.count({
-        where: { orgId: org.id, matchState: { in: ['unmatched', 'searching'] } },
+        where: {
+          orgId: org.id,
+          direction: 'debit',
+          matchState: { in: ['unmatched', 'searching', 'suggested'] },
+          AND: [
+            { OR: [{ category: null }, { category: 'vendor_payment' }] },
+            {
+              OR: [
+                { payeeId: null },
+                { payee: { categoryConfirmed: false } },
+                { payee: { category: 'vendor_payment' } },
+              ],
+            },
+          ],
+        },
       }),
       prisma.auditEvent.findMany({
         where: { orgId: org.id },

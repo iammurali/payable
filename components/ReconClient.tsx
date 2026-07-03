@@ -1,36 +1,92 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { inr } from '@/lib/money'
 import { ConfBadge } from '@/components/ui/ConfBadge'
+import { CATEGORY_LABELS, CATEGORY_COLORS, DEBIT_CATEGORIES, CREDIT_CATEGORIES } from '@/lib/categories'
 
-type Suggestion = {
-  invoiceNumber: string | null
-  vendorName: string | null
-  invoiceId: string | null
-  amount: number | null
-  confidence: 'high' | 'medium' | 'low'
-  reason: string | null
-  isAccepted: boolean | null
+// ─── Types (shared with the server page) ─────────────────────────────────────
+
+export type MatchCard = {
+  id: string
+  date: string
+  name: string
+  ref: string
+  amount: number
+  suggestion: {
+    type: 'invoice' | 'payment'
+    invoiceNumber: string | null
+    vendorName: string | null
+    invoiceTotal: number | null
+    confidence: 'high' | 'medium' | 'low'
+    reason: string | null
+  }
 }
 
-type Transaction = {
+export type NeedsGroup = {
+  key: string
+  payeeId: string | null
+  name: string
+  sub: string | null
+  suggestedCategory: string
+  count: number
+  total: number
+  lastDate: string
+  txns: { id: string; date: string; ref: string; amount: number; lowHint: string | null }[]
+}
+
+export type AutoRow = {
+  key: string
+  name: string
+  category: string
+  count: number
+  total: number
+}
+
+export type ReconStats = {
+  totalDebits: number
+  resolvedDebits: number
+  matchCount: number
+  needsCount: number
+  confirmedCount: number
+  confirmedAmount: number
+  ignoredCount: number
+  creditCount: number
+  creditAmount: number
+}
+
+export type OpenInvoiceOption = { id: string; label: string }
+export type VendorOption = { id: string; name: string }
+
+type ListedTxn = {
   id: string
   date: string
   description: string
+  partyName: string | null
+  partyUpiId: string | null
   amount: number
   direction: string
   matchState: string
-  suggestion: Suggestion | null
+  category: string | null
+  categoryConfirmed: boolean
+  payeeId: string | null
 }
 
-type Stats = {
-  matched: number
+type PayeeRow = {
+  id: string
+  name: string
+  upiId: string | null
+  category: string | null
+  categoryConfirmed: boolean
+  vendorId: string | null
+  vendorName: string | null
+  txnCount: number
   total: number
-  needsReview: number
-  pct: number
+  lastDate: string | null
 }
+
+// ─── Small shared bits ───────────────────────────────────────────────────────
 
 const matchStateLabels: Record<string, { bg: string; color: string; label: string }> = {
   confirmed: { bg: '#e9f6ee', color: '#2a7a48', label: 'Confirmed' },
@@ -40,141 +96,674 @@ const matchStateLabels: Record<string, { bg: string; color: string; label: strin
   ignored: { bg: '#f1f2f5', color: '#9aa0aa', label: 'Ignored' },
 }
 
-export function ReconClient({ stats: initStats, transactions: initTxns }: { stats: Stats; transactions: Transaction[] }) {
+function CategoryChip({ category }: { category: string | null }) {
+  if (!category) return null
+  const s = CATEGORY_COLORS[category] ?? CATEGORY_COLORS.other
+  return (
+    <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color, whiteSpace: 'nowrap' }}>
+      {CATEGORY_LABELS[category] ?? category}
+    </span>
+  )
+}
+
+function CategorySelect({
+  value,
+  onChange,
+  options,
+  disabled,
+}: {
+  value: string
+  onChange: (v: string) => void
+  options: string[]
+  disabled?: boolean
+}) {
+  return (
+    <select
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)',
+        background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer',
+      }}
+    >
+      {options.map((c) => (
+        <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+      ))}
+    </select>
+  )
+}
+
+const sectionTitle: React.CSSProperties = {
+  fontSize: 12.5, fontWeight: 700, color: 'var(--text-mid)', margin: '0 0 8px',
+  display: 'flex', alignItems: 'center', gap: 8,
+}
+
+// ─── Lane A: suggested match card ────────────────────────────────────────────
+
+function MatchCardRow({
+  card,
+  onConfirm,
+  onReject,
+  busy,
+}: {
+  card: MatchCard
+  onConfirm: () => void
+  onReject: () => void
+  busy: boolean
+}) {
+  const s = card.suggestion
+  const isPartial = s.type === 'invoice' && s.invoiceTotal !== null && card.amount < s.invoiceTotal
+  return (
+    <div style={{
+      background: 'var(--surface)', borderRadius: 10, border: '1px solid var(--border)',
+      padding: '11px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.06)',
+      display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', opacity: busy ? 0.6 : 1,
+    }}>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {card.name}
+          <ConfBadge conf={s.confidence} />
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{card.ref} · {card.date}</div>
+        <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          {s.type === 'payment' ? (
+            <span style={{ color: '#6b4bc4', fontWeight: 600 }}>Recorded payment</span>
+          ) : (
+            <span style={{ color: 'var(--brand)', fontWeight: 600 }}>{s.invoiceNumber}</span>
+          )}
+          {s.vendorName && <span style={{ color: 'var(--text-mid)' }}>· {s.vendorName}</span>}
+          {s.reason && <span style={{ color: 'var(--text-muted)' }}>· {s.reason}</span>}
+        </div>
+      </div>
+      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+        {inr(card.amount)}
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button onClick={onConfirm} disabled={busy}
+          style={{ padding: '5px 12px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+          {s.type === 'payment' ? 'Link payment' : isPartial ? 'Confirm partial' : 'Confirm'}
+        </button>
+        <button onClick={onReject} disabled={busy}
+          style={{ padding: '5px 12px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+          Not this one
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Lane B: needs-attention payee group ─────────────────────────────────────
+
+function NeedsGroupRow({
+  grp,
+  openInvoices,
+  onSaveCategory,
+  onMatchInvoice,
+}: {
+  grp: NeedsGroup
+  openInvoices: OpenInvoiceOption[]
+  onSaveCategory: (grp: NeedsGroup, category: string, always: boolean) => Promise<void>
+  onMatchInvoice: (txnId: string, invoiceId: string) => Promise<void>
+}) {
+  const [category, setCategory] = useState(grp.suggestedCategory)
+  const [always, setAlways] = useState(true)
+  const [expanded, setExpanded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [pickFor, setPickFor] = useState<string | null>(null)
+  const [pickInvoice, setPickInvoice] = useState('')
+
+  async function save() {
+    setBusy(true)
+    try { await onSaveCategory(grp, category, always) } finally { setBusy(false) }
+  }
+
+  return (
+    <div style={{
+      background: 'var(--surface)', borderRadius: 10, border: '1px solid #f0dcb8',
+      padding: '11px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.06)', opacity: busy ? 0.6 : 1,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <button onClick={() => setExpanded(!expanded)} aria-label={expanded ? 'Collapse' : 'Expand'}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 2, display: 'flex' }}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>
+            <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <div style={{ flex: 1, minWidth: 180 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{grp.name}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
+            {grp.sub ? grp.sub + ' · ' : ''}{grp.count} txn{grp.count !== 1 ? 's' : ''} · last {grp.lastDate}
+          </div>
+        </div>
+        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+          {inr(grp.total)}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <CategorySelect value={category} onChange={setCategory} options={DEBIT_CATEGORIES} disabled={busy} />
+          {grp.payeeId && (
+            <label style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+              <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} style={{ cursor: 'pointer' }} />
+              Always
+            </label>
+          )}
+          <button onClick={save} disabled={busy}
+            style={{ padding: '5px 12px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+            Save
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div style={{ marginTop: 10, borderTop: '1px solid var(--border3)', paddingTop: 8 }}>
+          {grp.txns.map((t) => (
+            <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 0 5px 24px', fontSize: 12, flexWrap: 'wrap' }}>
+              <span style={{ color: 'var(--text-muted)', minWidth: 74 }}>{t.date}</span>
+              <span style={{ flex: 1, color: 'var(--text-mid)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 140 }}>{t.ref}</span>
+              {t.lowHint && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>maybe {t.lowHint}</span>}
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, color: 'var(--text)' }}>{inr(t.amount)}</span>
+              {pickFor === t.id ? (
+                <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <select value={pickInvoice} onChange={(e) => setPickInvoice(e.target.value)}
+                    style={{ padding: '3px 6px', fontSize: 11.5, borderRadius: 5, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', maxWidth: 280 }}>
+                    <option value="">Choose invoice…</option>
+                    {openInvoices.map((inv) => <option key={inv.id} value={inv.id}>{inv.label}</option>)}
+                  </select>
+                  <button disabled={!pickInvoice || busy}
+                    onClick={async () => { setBusy(true); try { await onMatchInvoice(t.id, pickInvoice) } finally { setBusy(false); setPickFor(null) } }}
+                    style={{ padding: '3px 10px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 5, cursor: 'pointer', fontSize: 11.5, fontWeight: 600 }}>
+                    Match
+                  </button>
+                  <button onClick={() => setPickFor(null)}
+                    style={{ padding: '3px 8px', background: 'none', color: 'var(--text-muted)', border: 'none', cursor: 'pointer', fontSize: 11.5 }}>
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button onClick={() => { setPickFor(t.id); setPickInvoice('') }}
+                  style={{ padding: '3px 10px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 5, cursor: 'pointer', fontSize: 11.5 }}>
+                  Match invoice
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+export function ReconClient({
+  stats,
+  matches,
+  needsGroups,
+  autoRows,
+  openInvoices,
+  vendors,
+}: {
+  stats: ReconStats
+  matches: MatchCard[]
+  needsGroups: NeedsGroup[]
+  autoRows: AutoRow[]
+  openInvoices: OpenInvoiceOption[]
+  vendors: VendorOption[]
+}) {
   const router = useRouter()
-  const [transactions, setTransactions] = useState(initTxns)
-  const [stats, setStats] = useState(initStats)
+  const [tab, setTab] = useState<'review' | 'all' | 'payees'>('review')
+  const [hiddenMatches, setHiddenMatches] = useState<Set<string>>(new Set())
+  const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set())
+  const [resolvedDelta, setResolvedDelta] = useState(0)
+  const [matchLimit, setMatchLimit] = useState(30)
+  const [needsLimit, setNeedsLimit] = useState(30)
+  const [autoOpen, setAutoOpen] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
 
-  function updateTxn(id: string, matchState: string) {
-    setTransactions((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, matchState } : t))
-    )
-    const newMatched = transactions.filter((t) => t.matchState === 'confirmed' || (t.id === id && matchState === 'confirmed')).length + (matchState === 'confirmed' ? 1 : 0)
-    setStats((s) => ({ ...s, matched: Math.min(newMatched, s.total), pct: Math.round(Math.min(newMatched, s.total) / s.total * 100) }))
-  }
+  // Server refresh delivered new props — local optimistic state is stale.
+  useEffect(() => {
+    setHiddenMatches(new Set())
+    setHiddenGroups(new Set())
+    setResolvedDelta(0)
+  }, [matches, needsGroups])
 
-  async function confirm(txn: Transaction) {
-    const res = await fetch(`/api/transactions/${txn.id}/confirm`, { method: 'POST' })
-    if (res.ok) { updateTxn(txn.id, 'confirmed'); router.refresh() }
-  }
+  const visibleMatches = matches.filter((m) => !hiddenMatches.has(m.id))
+  const visibleNeeds = needsGroups.filter((g) => !hiddenGroups.has(g.key))
+  const resolved = Math.min(stats.resolvedDebits + resolvedDelta, stats.totalDebits)
+  const pct = stats.totalDebits > 0 ? Math.round((resolved / stats.totalDebits) * 100) : 0
 
-  async function reject(txn: Transaction) {
-    const res = await fetch(`/api/transactions/${txn.id}/reject`, { method: 'POST' })
-    if (res.ok) updateTxn(txn.id, 'searching')
-  }
-
-  async function ignore(txn: Transaction) {
-    const res = await fetch(`/api/transactions/${txn.id}/ignore`, { method: 'POST' })
-    if (res.ok) updateTxn(txn.id, 'ignored')
-  }
-
-  async function confirmAll() {
-    setBulkLoading(true)
-    const res = await fetch('/api/reconciliation/confirm-high', { method: 'POST' })
+  async function confirmMatch(card: MatchCard) {
+    const url = card.suggestion.type === 'payment'
+      ? `/api/transactions/${card.id}/link-payment`
+      : `/api/transactions/${card.id}/confirm`
+    const res = await fetch(url, { method: 'POST' })
     if (res.ok) {
+      setHiddenMatches((s) => new Set(s).add(card.id))
+      setResolvedDelta((d) => d + 1)
       router.refresh()
     }
+  }
+
+  async function rejectMatch(card: MatchCard) {
+    const res = await fetch(`/api/transactions/${card.id}/reject`, { method: 'POST' })
+    if (res.ok) {
+      setHiddenMatches((s) => new Set(s).add(card.id))
+      router.refresh()
+    }
+  }
+
+  const saveGroupCategory = useCallback(async (grp: NeedsGroup, category: string, always: boolean) => {
+    if (grp.payeeId && always) {
+      const res = await fetch(`/api/payees/${grp.payeeId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category }),
+      })
+      if (!res.ok) return
+    } else {
+      for (const t of grp.txns) {
+        await fetch(`/api/transactions/${t.id}/category`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category, applyToPayee: false }),
+        })
+      }
+    }
+    // Vendor payments aren't resolved by categorising — they still need an
+    // invoice match to enter the ledger, so keep the group visible.
+    if (category !== 'vendor_payment') {
+      setHiddenGroups((s) => new Set(s).add(grp.key))
+      setResolvedDelta((d) => d + grp.count)
+    }
+    router.refresh()
+  }, [router])
+
+  const matchInvoice = useCallback(async (txnId: string, invoiceId: string) => {
+    const res = await fetch(`/api/transactions/${txnId}/match`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ invoiceId }),
+    })
+    if (res.ok) {
+      setResolvedDelta((d) => d + 1)
+      router.refresh()
+    }
+  }, [router])
+
+  async function confirmAllHigh() {
+    setBulkLoading(true)
+    const res = await fetch('/api/reconciliation/confirm-high', { method: 'POST' })
+    if (res.ok) router.refresh()
     setBulkLoading(false)
   }
 
-  const hasPendingHigh = transactions.some((t) => t.matchState === 'suggested' && t.suggestion?.confidence === 'high' && t.suggestion?.isAccepted === null)
+  const pendingHigh = visibleMatches.filter((m) => m.suggestion.confidence === 'high').length
+
+  const tabs = [
+    { key: 'review' as const, label: `Review (${visibleMatches.length + visibleNeeds.length})` },
+    { key: 'all' as const, label: 'All transactions' },
+    { key: 'payees' as const, label: 'Payees & rules' },
+  ]
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <div>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-            {stats.matched} of {stats.total} matched · {stats.needsReview} need review
-          </div>
-          <div style={{ marginTop: 8, height: 6, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', width: 300 }}>
-            <div style={{ height: '100%', borderRadius: 99, background: '#2a7a48', width: `${stats.pct}%`, transition: 'width 0.3s' }} />
-          </div>
-        </div>
-        {hasPendingHigh && (
-          <button
-            onClick={confirmAll}
-            disabled={bulkLoading}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20, borderBottom: '1px solid var(--border)' }}>
+        {tabs.map(({ key, label }) => (
+          <button key={key} onClick={() => setTab(key)}
             style={{
-              padding: '7px 16px', background: 'var(--brand)', color: '#fff',
-              border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 12.5,
-            }}
-          >
-            {bulkLoading ? 'Confirming…' : 'Confirm all high confidence'}
+              padding: '8px 16px', background: 'none', border: 'none',
+              borderBottom: tab === key ? '2px solid var(--brand)' : '2px solid transparent',
+              color: tab === key ? 'var(--brand)' : 'var(--text-muted)',
+              fontWeight: tab === key ? 700 : 400, fontSize: 13, cursor: 'pointer', marginBottom: -1,
+            }}>
+            {label}
           </button>
-        )}
+        ))}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {transactions.map((txn) => {
-          const stateStyle = matchStateLabels[txn.matchState] ?? matchStateLabels.unmatched
-          const canConfirm = txn.matchState === 'suggested' && txn.suggestion?.invoiceId && txn.suggestion?.isAccepted === null
-          const canReject = txn.matchState === 'suggested' && txn.suggestion?.isAccepted === null
-          const canIgnore = !['confirmed', 'ignored'].includes(txn.matchState)
-
-          return (
-            <div
-              key={txn.id}
-              style={{
-                background: 'var(--surface)', borderRadius: 10, border: '1px solid var(--border)',
-                padding: '12px 16px', boxShadow: '0 1px 2px rgba(0,0,0,.06)',
-                opacity: txn.matchState === 'ignored' ? 0.6 : 1,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ minWidth: 80, fontSize: 12, color: 'var(--text-muted)' }}>{txn.date}</div>
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  <div style={{ fontSize: 13, color: 'var(--text)', fontWeight: 500 }}>{txn.description}</div>
-                  {txn.suggestion && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <ConfBadge conf={txn.suggestion.confidence} />
-                      <span style={{ color: 'var(--brand)', fontWeight: 500 }}>{txn.suggestion.invoiceNumber}</span>
-                      {txn.suggestion.vendorName && <span>· {txn.suggestion.vendorName}</span>}
-                      {txn.suggestion.reason && <span style={{ color: 'var(--text-muted)' }}>· {txn.suggestion.reason}</span>}
-                    </div>
-                  )}
-                  {!txn.suggestion && txn.matchState !== 'ignored' && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>No match found</div>
-                  )}
-                </div>
-                <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
-                  {inr(txn.amount)}
-                </div>
-                <div>
-                  <span style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11.5, fontWeight: 600, background: stateStyle.bg, color: stateStyle.color }}>
-                    {stateStyle.label}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {canConfirm && (
-                    <button
-                      onClick={() => confirm(txn)}
-                      style={{ padding: '5px 12px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
-                    >
-                      Confirm
-                    </button>
-                  )}
-                  {canReject && (
-                    <button
-                      onClick={() => reject(txn)}
-                      style={{ padding: '5px 12px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}
-                    >
-                      Reject
-                    </button>
-                  )}
-                  {canIgnore && (
-                    <button
-                      onClick={() => ignore(txn)}
-                      style={{ padding: '5px 12px', background: 'var(--surface2)', color: 'var(--text-muted)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}
-                    >
-                      Ignore
-                    </button>
-                  )}
-                </div>
+      {tab === 'review' && (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                <span style={{ color: 'var(--text)', fontWeight: 600 }}>{resolved.toLocaleString('en-IN')}</span>
+                {` of ${stats.totalDebits.toLocaleString('en-IN')} payments resolved · ${stats.creditCount.toLocaleString('en-IN')} receipts in (${inr(stats.creditAmount)})`}
+              </div>
+              <div style={{ marginTop: 8, height: 6, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', width: 320 }}>
+                <div style={{ height: '100%', borderRadius: 99, background: '#2a7a48', width: pct + '%', transition: 'width 0.3s' }} />
               </div>
             </div>
-          )
-        })}
+            {pendingHigh > 0 && (
+              <button onClick={confirmAllHigh} disabled={bulkLoading}
+                style={{ padding: '7px 16px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 12.5 }}>
+                {bulkLoading ? 'Confirming…' : `Confirm ${pendingHigh} high confidence`}
+              </button>
+            )}
+          </div>
+
+          {visibleMatches.length > 0 && (
+            <div style={{ marginBottom: 22 }}>
+              <div style={sectionTitle}>Invoice &amp; payment matches · {visibleMatches.length}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {visibleMatches.slice(0, matchLimit).map((card) => (
+                  <MatchCardRow key={card.id} card={card} busy={false}
+                    onConfirm={() => confirmMatch(card)} onReject={() => rejectMatch(card)} />
+                ))}
+              </div>
+              {visibleMatches.length > matchLimit && (
+                <button onClick={() => setMatchLimit((n) => n + 50)}
+                  style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+                  Show {Math.min(50, visibleMatches.length - matchLimit)} more
+                </button>
+              )}
+            </div>
+          )}
+
+          {visibleNeeds.length > 0 && (
+            <div style={{ marginBottom: 22 }}>
+              <div style={sectionTitle}>Needs a category or invoice · {visibleNeeds.reduce((s, g) => s + g.count, 0)} txns across {visibleNeeds.length} payees</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {visibleNeeds.slice(0, needsLimit).map((grp) => (
+                  <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
+                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} />
+                ))}
+              </div>
+              {visibleNeeds.length > needsLimit && (
+                <button onClick={() => setNeedsLimit((n) => n + 50)}
+                  style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+                  Show {Math.min(50, visibleNeeds.length - needsLimit)} more
+                </button>
+              )}
+            </div>
+          )}
+
+          {visibleMatches.length === 0 && visibleNeeds.length === 0 && (
+            <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', padding: '36px 24px', textAlign: 'center', marginBottom: 22 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#2a7a48' }}>All caught up</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
+                Every payment in this statement is matched or categorised.
+              </div>
+            </div>
+          )}
+
+          <div>
+            <button onClick={() => setAutoOpen(!autoOpen)}
+              style={{ ...sectionTitle, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: autoOpen ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>
+                <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Auto-resolved · {(stats.confirmedCount + stats.ignoredCount + autoRows.reduce((s, r) => s + r.count, 0)).toLocaleString('en-IN')} payments
+            </button>
+            {autoOpen && (
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginTop: 8 }}>
+                {stats.confirmedCount > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderBottom: '1px solid var(--border3)', fontSize: 12.5 }}>
+                    <span style={{ flex: 1, color: 'var(--text)' }}>Matched to invoices &amp; recorded payments</span>
+                    <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: '#e9f6ee', color: '#2a7a48' }}>Confirmed</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{stats.confirmedCount} txns</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(stats.confirmedAmount)}</span>
+                  </div>
+                )}
+                {autoRows.map((row) => (
+                  <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderBottom: '1px solid var(--border3)', fontSize: 12.5 }}>
+                    <span style={{ flex: 1, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
+                    <CategoryChip category={row.category} />
+                    <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{row.count} txn{row.count !== 1 ? 's' : ''}</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(row.total)}</span>
+                  </div>
+                ))}
+                {stats.ignoredCount > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', fontSize: 12.5 }}>
+                    <span style={{ flex: 1, color: 'var(--text-muted)' }}>Ignored (legacy)</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{stats.ignoredCount} txns</span>
+                  </div>
+                )}
+                {autoRows.length === 0 && stats.confirmedCount === 0 && stats.ignoredCount === 0 && (
+                  <div style={{ padding: '18px 14px', fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'center' }}>
+                    Nothing auto-resolved yet — save category rules and future statements will resolve themselves.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'all' && <AllTransactionsTab />}
+      {tab === 'payees' && <PayeesTab vendors={vendors} />}
+    </div>
+  )
+}
+
+// ─── All transactions tab ─────────────────────────────────────────────────────
+
+function AllTransactionsTab() {
+  const [txns, setTxns] = useState<ListedTxn[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const [direction, setDirection] = useState('')
+  const [state, setState] = useState('')
+  const [q, setQ] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async (p: number, dir: string, st: string, query: string) => {
+    setLoading(true)
+    const params = new URLSearchParams()
+    if (dir) params.set('direction', dir)
+    if (st) params.set('state', st)
+    if (query) params.set('q', query)
+    params.set('page', String(p))
+    const res = await fetch('/api/reconciliation?' + params.toString())
+    if (res.ok) {
+      const data = await res.json()
+      setTxns(data.transactions)
+      setTotal(data.total)
+      setPage(data.page)
+      setPageSize(data.pageSize ?? 50)
+    }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { load(1, direction, state, q) }, [load, direction, state]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const t = setTimeout(() => load(1, direction, state, q), 300)
+    return () => clearTimeout(t)
+  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function setCategory(txn: ListedTxn, category: string) {
+    const res = await fetch(`/api/transactions/${txn.id}/category`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, applyToPayee: false }),
+    })
+    if (res.ok) {
+      setTxns((prev) => prev.map((t) => t.id === txn.id ? { ...t, category, categoryConfirmed: true } : t))
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const inputStyle: React.CSSProperties = {
+    padding: '6px 10px', fontSize: 12.5, borderRadius: 7, border: '1px solid var(--border)',
+    background: 'var(--surface)', color: 'var(--text)',
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input type="search" placeholder="Search description or payee…" value={q} onChange={(e) => setQ(e.target.value)}
+          style={{ ...inputStyle, flex: 1, minWidth: 200, maxWidth: 340 }} />
+        <select value={direction} onChange={(e) => setDirection(e.target.value)} style={inputStyle}>
+          <option value="">In &amp; out</option>
+          <option value="debit">Money out</option>
+          <option value="credit">Money in</option>
+        </select>
+        <select value={state} onChange={(e) => setState(e.target.value)} style={inputStyle}>
+          <option value="">Any state</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="suggested">Suggested</option>
+          <option value="searching">Searching</option>
+          <option value="unmatched">Unmatched</option>
+          <option value="ignored">Ignored</option>
+        </select>
+        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{total.toLocaleString('en-IN')} transactions</span>
+      </div>
+
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ background: 'var(--surface2)' }}>
+                {['Date', 'Payee / description', 'Category', 'Amount', 'State'].map((h, i) => (
+                  <th key={h} style={{ padding: '8px 14px', textAlign: i === 3 ? 'right' : 'left', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border3)', whiteSpace: 'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {txns.map((t) => {
+                const stateStyle = matchStateLabels[t.matchState] ?? matchStateLabels.unmatched
+                const opts = t.direction === 'credit' ? CREDIT_CATEGORIES : DEBIT_CATEGORIES
+                return (
+                  <tr key={t.id} style={{ borderBottom: '1px solid var(--border3)' }}>
+                    <td style={{ padding: '8px 14px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{t.date}</td>
+                    <td style={{ padding: '8px 14px', fontSize: 12.5, color: 'var(--text)', maxWidth: 320 }}>
+                      <div style={{ fontWeight: t.partyName ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {t.partyName ?? t.description}
+                      </div>
+                      {t.partyName && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {t.partyUpiId ?? t.description}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: '8px 14px' }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <CategorySelect value={t.category ?? 'other'} options={opts} onChange={(c) => setCategory(t, c)} />
+                        {!t.categoryConfirmed && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>auto</span>}
+                      </div>
+                    </td>
+                    <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', color: t.direction === 'credit' ? '#2a7a48' : 'var(--text)' }}>
+                      {t.direction === 'credit' ? '+' : ''}{inr(t.amount)}
+                    </td>
+                    <td style={{ padding: '8px 14px' }}>
+                      <span style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: stateStyle.bg, color: stateStyle.color, whiteSpace: 'nowrap' }}>{stateStyle.label}</span>
+                    </td>
+                  </tr>
+                )
+              })}
+              {txns.length === 0 && !loading && (
+                <tr><td colSpan={5} style={{ padding: 28, textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>No transactions match.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 14px', borderTop: '1px solid var(--border3)' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Page {page} of {totalPages}{loading ? ' · loading…' : ''}</span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button disabled={page <= 1 || loading} onClick={() => load(page - 1, direction, state, q)}
+              style={{ padding: '4px 12px', fontSize: 12, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', color: 'var(--text-mid)' }}>Prev</button>
+            <button disabled={page >= totalPages || loading} onClick={() => load(page + 1, direction, state, q)}
+              style={{ padding: '4px 12px', fontSize: 12, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', color: 'var(--text-mid)' }}>Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Payees & rules tab ───────────────────────────────────────────────────────
+
+function PayeesTab({ vendors }: { vendors: VendorOption[] }) {
+  const [payees, setPayees] = useState<PayeeRow[]>([])
+  const [q, setQ] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async (query: string) => {
+    setLoading(true)
+    const res = await fetch('/api/payees' + (query ? `?q=${encodeURIComponent(query)}` : ''))
+    if (res.ok) setPayees((await res.json()).payees)
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { load('') }, [load])
+  useEffect(() => {
+    const t = setTimeout(() => load(q), 300)
+    return () => clearTimeout(t)
+  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function update(p: PayeeRow, patch: { category?: string; vendorId?: string | null }) {
+    const res = await fetch(`/api/payees/${p.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    if (res.ok) {
+      setPayees((prev) => prev.map((row) => row.id === p.id
+        ? {
+            ...row,
+            ...(patch.category !== undefined ? { category: patch.category, categoryConfirmed: true } : {}),
+            ...(patch.vendorId !== undefined ? { vendorId: patch.vendorId, vendorName: vendors.find((v) => v.id === patch.vendorId)?.name ?? null } : {}),
+          }
+        : row))
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input type="search" placeholder="Search payees…" value={q} onChange={(e) => setQ(e.target.value)}
+          style={{ padding: '6px 10px', fontSize: 12.5, borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', flex: 1, minWidth: 200, maxWidth: 340 }} />
+        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          Rules apply automatically to future statements{loading ? ' · loading…' : ''}
+        </span>
+      </div>
+
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ background: 'var(--surface2)' }}>
+                {['Payee', 'Category rule', 'Vendor', 'Txns', 'Total paid', 'Last paid'].map((h, i) => (
+                  <th key={h} style={{ padding: '8px 14px', textAlign: i === 3 || i === 4 ? 'right' : 'left', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border3)', whiteSpace: 'nowrap' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {payees.map((p) => (
+                <tr key={p.id} style={{ borderBottom: '1px solid var(--border3)' }}>
+                  <td style={{ padding: '9px 14px', maxWidth: 260 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                    {p.upiId && <div style={{ fontSize: 11, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.upiId}</div>}
+                  </td>
+                  <td style={{ padding: '9px 14px' }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <CategorySelect value={p.category ?? 'other'} options={DEBIT_CATEGORIES} onChange={(c) => update(p, { category: c })} />
+                      {!p.categoryConfirmed && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>auto</span>}
+                    </div>
+                  </td>
+                  <td style={{ padding: '9px 14px' }}>
+                    {(p.category === 'vendor_payment' || p.vendorId) ? (
+                      <select value={p.vendorId ?? ''} onChange={(e) => update(p, { vendorId: e.target.value || null })}
+                        style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: p.vendorId ? 'var(--text)' : 'var(--text-muted)', cursor: 'pointer', maxWidth: 180 }}>
+                        <option value="">Link vendor…</option>
+                        {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                      </select>
+                    ) : (
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
+                    )}
+                  </td>
+                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>{p.txnCount}</td>
+                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>{inr(p.total)}</td>
+                  <td style={{ padding: '9px 14px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{p.lastDate ?? '—'}</td>
+                </tr>
+              ))}
+              {payees.length === 0 && !loading && (
+                <tr><td colSpan={6} style={{ padding: 28, textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>No payees found.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )

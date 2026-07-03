@@ -19,6 +19,7 @@ model Org {
   bankStatements     BankStatement[]
   bankTransactions   BankTransaction[]
   payments           Payment[]
+  payees             Payee[]
   auditEvents        AuditEvent[]
   invoiceExtractions InvoiceExtraction[]
 
@@ -56,6 +57,8 @@ model Vendor {
   bankAccounts VendorBankAccount[]
   invoices     Invoice[]
   extractions  InvoiceExtraction[]
+  payees       Payee[]
+  payments     Payment[]
 
   @@index([orgId])
   @@index([orgId, active])
@@ -165,24 +168,54 @@ enum MatchState {
   ignored
 }
 
+model Payee {
+  id                String   @id @default(uuid())
+  orgId             String   @map("org_id")
+  key               String
+  name              String
+  upiId             String?  @map("upi_id")
+  category          String?
+  categoryConfirmed Boolean  @default(false) @map("category_confirmed")
+  vendorId          String?  @map("vendor_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  org          Org               @relation(fields: [orgId], references: [id])
+  vendor       Vendor?           @relation(fields: [vendorId], references: [id])
+  transactions BankTransaction[]
+
+  @@unique([orgId, key])
+  @@index([orgId, vendorId])
+  @@map("payee")
+}
+
 model BankTransaction {
-  id          String     @id @default(uuid())
-  orgId       String     @map("org_id")
-  statementId String     @map("statement_id")
-  txnDate     DateTime   @map("txn_date") @db.Date
-  description String
-  amount      BigInt
-  direction   String     @default("debit")
-  matchState  MatchState @default(unmatched) @map("match_state")
-  createdAt   DateTime   @default(now()) @map("created_at")
+  id           String     @id @default(uuid())
+  orgId        String     @map("org_id")
+  statementId  String     @map("statement_id")
+  payeeId      String?    @map("payee_id")
+  txnDate      DateTime   @map("txn_date") @db.Date
+  description  String
+  amount       BigInt
+  direction    String     @default("debit")
+  matchState   MatchState @default(unmatched) @map("match_state")
+  txnType      String?    @map("txn_type")
+  partyName    String?    @map("party_name")
+  partyUpiId   String?    @map("party_upi_id")
+  autoCategory String?    @map("auto_category")
+  category     String?
+  createdAt    DateTime   @default(now()) @map("created_at")
 
   org         Org               @relation(fields: [orgId], references: [id])
   statement   BankStatement     @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  payee       Payee?            @relation(fields: [payeeId], references: [id])
   suggestions MatchSuggestion[]
   payments    Payment[]
 
   @@index([statementId])
   @@index([orgId, matchState])
+  @@index([orgId, direction, autoCategory])
+  @@index([payeeId])
   @@map("bank_transaction")
 }
 
@@ -196,6 +229,7 @@ model MatchSuggestion {
   id         String          @id @default(uuid())
   txnId      String          @map("txn_id")
   invoiceId  String?         @map("invoice_id")
+  paymentId  String?         @map("payment_id")
   confidence MatchConfidence
   reason     String?
   isAccepted Boolean?        @map("is_accepted")
@@ -203,6 +237,7 @@ model MatchSuggestion {
 
   transaction BankTransaction @relation(fields: [txnId], references: [id], onDelete: Cascade)
   invoice     Invoice?        @relation(fields: [invoiceId], references: [id])
+  payment     Payment?        @relation(fields: [paymentId], references: [id])
 
   @@index([txnId])
   @@map("match_suggestion")
@@ -211,18 +246,22 @@ model MatchSuggestion {
 model Payment {
   id         String   @id @default(uuid())
   orgId      String   @map("org_id")
-  invoiceId  String   @map("invoice_id")
+  vendorId   String   @map("vendor_id")
+  invoiceId  String?  @map("invoice_id")
   txnId      String?  @map("txn_id")
   amount     BigInt
   paidOn     DateTime @map("paid_on") @db.Date
   recordedBy String?  @map("recorded_by")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  org     Org              @relation(fields: [orgId], references: [id])
-  invoice Invoice          @relation(fields: [invoiceId], references: [id])
-  txn     BankTransaction? @relation(fields: [txnId], references: [id])
+  org         Org               @relation(fields: [orgId], references: [id])
+  vendor      Vendor            @relation(fields: [vendorId], references: [id])
+  invoice     Invoice?          @relation(fields: [invoiceId], references: [id])
+  txn         BankTransaction?  @relation(fields: [txnId], references: [id])
+  suggestions MatchSuggestion[]
 
   @@index([invoiceId])
+  @@index([vendorId])
   @@map("payment")
 }
 

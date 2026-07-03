@@ -5,6 +5,7 @@
   --brand: #2a5fd0;
   --brand-tint: #eef2fd;
   --brand-tint2: #e7ecf9;
+  --brand-border: #c3d3f5;
   --text: #181b1f;
   --text-muted: #828993;
   --text-muted2: #9aa0aa;
@@ -21,10 +22,107 @@
   --warning-bg: #fdf2e3;
   --warning-bg2: #fdf6ea;
   --warning-text: #9a6212;
+  --warning-border: #f5deb3;
   --danger-bg: #fcecec;
   --danger-text: #b3322b;
+  --danger-border: #f5d0ce;
+  --delete-color: #dc2626;
+  --delete-color-alt: #ef4444;
+  --delete-border: #fca5a5;
   --purple-bg: #f1edfb;
   --purple-text: #6b4bc4;
+
+  /* Chip / status badge colors */
+  --chip-paid-bg: #e9f6ee;
+  --chip-paid-color: #2a7a48;
+  --chip-unpaid-bg: #f1f2f5;
+  --chip-unpaid-color: #646b75;
+  --chip-unpaid-dot: #9aa0aa;
+  --chip-overdue-bg: #fcecec;
+  --chip-overdue-color: #b3322b;
+  --chip-partial-bg: #f1edfb;
+  --chip-partial-color: #6b4bc4;
+  --chip-pending-bg: #fdf2e3;
+  --chip-pending-color: #9a6212;
+
+  /* Extraction status colors */
+  --ext-pending-color: #92400e;
+  --ext-pending-bg: #fef3c7;
+  --ext-pending-dot: #f59e0b;
+  --ext-review-color: #1e40af;
+  --ext-review-bg: #dbeafe;
+  --ext-review-dot: #3b82f6;
+  --ext-confirmed-color: #166534;
+  --ext-confirmed-bg: #dcfce7;
+  --ext-confirmed-dot: #22c55e;
+
+  /* Activity dot colors */
+  --dot-paid: #2a7a48;
+  --dot-bank: #2a5fd0;
+  --dot-pending: #9a6212;
+  --dot-vendor: #6b4bc4;
+}
+
+[data-theme="dark"] {
+  --brand: #5b8af0;
+  --brand-tint: #1a2540;
+  --brand-tint2: #162038;
+  --brand-border: #2a4090;
+  --text: #e2e5ea;
+  --text-muted: #7c8491;
+  --text-muted2: #636b76;
+  --text-mid: #a8b0bc;
+  --text-mid2: #8890a0;
+  --app-bg: #0e1015;
+  --surface: #181c22;
+  --surface2: #1c2028;
+  --border: #2a2f38;
+  --border2: #242830;
+  --border3: #1f2330;
+  --success-bg: #0d2018;
+  --success-text: #5cc98a;
+  --warning-bg: #221808;
+  --warning-bg2: #1e1605;
+  --warning-text: #e09a3a;
+  --warning-border: #3a2a10;
+  --danger-bg: #200e0d;
+  --danger-text: #e87070;
+  --danger-border: #3a1f1e;
+  --delete-color: #ef4444;
+  --delete-color-alt: #f87171;
+  --delete-border: #7f1d1d;
+  --purple-bg: #160e2a;
+  --purple-text: #a98bef;
+
+  /* Chip / status badge colors */
+  --chip-paid-bg: #0d2018;
+  --chip-paid-color: #5cc98a;
+  --chip-unpaid-bg: #252830;
+  --chip-unpaid-color: #9aa0aa;
+  --chip-unpaid-dot: #636b76;
+  --chip-overdue-bg: #200e0d;
+  --chip-overdue-color: #e87070;
+  --chip-partial-bg: #160e2a;
+  --chip-partial-color: #a98bef;
+  --chip-pending-bg: #221808;
+  --chip-pending-color: #e09a3a;
+
+  /* Extraction status colors */
+  --ext-pending-color: #e09a3a;
+  --ext-pending-bg: #221808;
+  --ext-pending-dot: #f59e0b;
+  --ext-review-color: #5b8af0;
+  --ext-review-bg: #1a2540;
+  --ext-review-dot: #3b82f6;
+  --ext-confirmed-color: #5cc98a;
+  --ext-confirmed-bg: #0d2018;
+  --ext-confirmed-dot: #22c55e;
+
+  /* Activity dot colors */
+  --dot-paid: #5cc98a;
+  --dot-bank: #5b8af0;
+  --dot-pending: #e09a3a;
+  --dot-vendor: #a98bef;
 }
 
 * {
@@ -68,6 +166,20 @@ input, select, textarea, button {
   .rg-stats { grid-template-columns: 1fr 1fr; }
   .rg-summary { grid-template-columns: 1fr 1fr; }
   .span-2   { grid-column: span 2; }
+}
+
+/* ── Invoice detail inner grid ── */
+.invoice-inner-grid {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1200px) {
+  .invoice-inner-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ── Responsive sidebar ── */

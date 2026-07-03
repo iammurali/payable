@@ -15,9 +15,9 @@ type Extraction = {
 }
 
 const STATUS = {
-  pending_ai:      { label: 'Pending AI',      color: '#92400e', bg: '#fef3c7', dot: '#f59e0b' },
-  awaiting_review: { label: 'Ready to review', color: '#1e40af', bg: '#dbeafe', dot: '#3b82f6' },
-  confirmed:       { label: 'Confirmed',        color: '#166534', bg: '#dcfce7', dot: '#22c55e' },
+  pending_ai:      { label: 'Pending AI',      color: 'var(--ext-pending-color)',   bg: 'var(--ext-pending-bg)',   dot: 'var(--ext-pending-dot)' },
+  awaiting_review: { label: 'Ready to review', color: 'var(--ext-review-color)',    bg: 'var(--ext-review-bg)',    dot: 'var(--ext-review-dot)' },
+  confirmed:       { label: 'Confirmed',        color: 'var(--ext-confirmed-color)', bg: 'var(--ext-confirmed-bg)', dot: 'var(--ext-confirmed-dot)' },
 }
 
 function vendorName(ex: Extraction) {
@@ -32,7 +32,7 @@ function invoiceNum(ex: Extraction) {
 function FileIcon({ type }: { type: string | null }) {
   return (
     <div style={{ width: 32, height: 38, borderRadius: 4, border: '1px solid var(--border)', background: 'var(--surface2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      <span style={{ fontSize: 8, fontWeight: 700, color: type === 'pdf' ? '#e53e3e' : '#3b82f6', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+      <span style={{ fontSize: 8, fontWeight: 700, color: type === 'pdf' ? 'var(--danger-text)' : 'var(--ext-review-color)', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
         {type ?? 'file'}
       </span>
     </div>
@@ -119,7 +119,7 @@ export default function ExtractionsPage() {
               onClick={() => processIds(pending.map(e => e.id))}
               disabled={processingIds.size > 0}
               style={{
-                padding: '7px 14px', background: '#1e40af', color: '#fff',
+                padding: '7px 14px', background: 'var(--ext-review-color)', color: '#fff',
                 border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 13,
                 display: 'flex', alignItems: 'center', gap: 7,
                 opacity: processingIds.size > 0 ? 0.7 : 1,
@@ -208,7 +208,7 @@ export default function ExtractionsPage() {
                     <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                       {new Date(ex.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </span>
-                    {err && <span style={{ fontSize: 11.5, color: '#b3322b' }}>{err}</span>}
+                    {err && <span style={{ fontSize: 11.5, color: 'var(--danger-text)' }}>{err}</span>}
                   </div>
                 </div>
 
@@ -230,8 +230,8 @@ export default function ExtractionsPage() {
                       onClick={() => processIds([ex.id])}
                       disabled={isProcessing || processingIds.size > 0}
                       style={{
-                        padding: '5px 12px', background: isProcessing ? 'var(--surface2)' : '#eff6ff',
-                        color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: 6,
+                        padding: '5px 12px', background: isProcessing ? 'var(--surface2)' : 'var(--ext-review-bg)',
+                        color: 'var(--ext-review-color)', border: '1px solid var(--brand-border)', borderRadius: 6,
                         cursor: 'pointer', fontWeight: 600, fontSize: 12.5,
                         display: 'flex', alignItems: 'center', gap: 6,
                         opacity: (isProcessing || (processingIds.size > 0 && !isProcessing)) ? 0.6 : 1,
@@ -239,7 +239,7 @@ export default function ExtractionsPage() {
                     >
                       {isProcessing ? (
                         <>
-                          <span style={{ display: 'inline-block', width: 10, height: 10, border: '1.5px solid rgba(29,78,216,.3)', borderTopColor: '#1d4ed8', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                          <span style={{ display: 'inline-block', width: 10, height: 10, border: '1.5px solid var(--brand-border)', borderTopColor: 'var(--ext-review-color)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                           Extracting…
                         </>
                       ) : 'Extract with AI'}
@@ -267,11 +267,11 @@ export default function ExtractionsPage() {
                   {ex.status !== 'confirmed' && (
                     confirmDelete === ex.id ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 12, color: '#dc2626' }}>Delete?</span>
+                        <span style={{ fontSize: 12, color: 'var(--delete-color)' }}>Delete?</span>
                         <button
                           onClick={() => deleteExtraction(ex.id)}
                           disabled={deleting}
-                          style={{ padding: '4px 10px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 5, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                          style={{ padding: '4px 10px', background: 'var(--delete-color)', color: '#fff', border: 'none', borderRadius: 5, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
                         >
                           {deleting ? '…' : 'Yes'}
                         </button>
@@ -285,7 +285,7 @@ export default function ExtractionsPage() {
                     ) : (
                       <button
                         onClick={() => setConfirmDelete(ex.id)}
-                        style={{ padding: '5px 10px', background: 'none', border: '1px solid #fca5a5', borderRadius: 6, cursor: 'pointer', fontSize: 12, color: '#dc2626' }}
+                        style={{ padding: '5px 10px', background: 'none', border: '1px solid var(--delete-border)', borderRadius: 6, cursor: 'pointer', fontSize: 12, color: 'var(--delete-color)' }}
                       >
                         Delete
                       </button>

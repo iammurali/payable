@@ -22,8 +22,24 @@ async function getDashboardData() {
       include: { vendor: true },
     }),
     prisma.vendor.count({ where: { orgId: org.id, active: true } }),
+    // Debits still needing review: no confirmed match and no confirmed
+    // non-AP category (credits auto-resolve, so they don't count).
     prisma.bankTransaction.count({
-      where: { orgId: org.id, matchState: { in: ['unmatched', 'searching'] } },
+      where: {
+        orgId: org.id,
+        direction: 'debit',
+        matchState: { in: ['unmatched', 'searching', 'suggested'] },
+        AND: [
+          { OR: [{ category: null }, { category: 'vendor_payment' }] },
+          {
+            OR: [
+              { payeeId: null },
+              { payee: { categoryConfirmed: false } },
+              { payee: { category: 'vendor_payment' } },
+            ],
+          },
+        ],
+      },
     }),
     prisma.auditEvent.findMany({
       where: { orgId: org.id },
@@ -129,16 +145,16 @@ async function getDashboardData() {
 }
 
 const kindDot: Record<string, string> = {
-  paid: '#2a7a48',
-  bank: '#2a5fd0',
-  pending: '#9a6212',
-  vendor: '#6b4bc4',
+  paid: 'var(--dot-paid)',
+  bank: 'var(--dot-bank)',
+  pending: 'var(--dot-pending)',
+  vendor: 'var(--dot-vendor)',
 }
 
 const attentionKindStyle: Record<string, { bg: string; color: string; label: string }> = {
-  review: { bg: '#fdf2e3', color: '#9a6212', label: 'REVIEW' },
-  match: { bg: '#eef2fd', color: '#2a5fd0', label: 'MATCH' },
-  overdue: { bg: '#fcecec', color: '#b3322b', label: 'OVERDUE' },
+  review: { bg: 'var(--warning-bg)', color: 'var(--warning-text)', label: 'REVIEW' },
+  match: { bg: 'var(--brand-tint)', color: 'var(--brand)', label: 'MATCH' },
+  overdue: { bg: 'var(--danger-bg)', color: 'var(--danger-text)', label: 'OVERDUE' },
 }
 
 export default async function DashboardPage() {
@@ -165,16 +181,16 @@ export default async function DashboardPage() {
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{summary.openCount} open invoices</div>
         </div>
 
-        <div style={{ background: '#fcecec', borderRadius: 12, padding: '16px 20px', border: '1px solid #f5d0ce' }}>
-          <div style={{ fontSize: 11.5, color: '#b3322b', fontWeight: 600, marginBottom: 5 }}>Overdue</div>
-          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: '#b3322b' }}>
+        <div style={{ background: 'var(--danger-bg)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--danger-border)' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--danger-text)', fontWeight: 600, marginBottom: 5 }}>Overdue</div>
+          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--danger-text)' }}>
             {inr(summary.overdueAmount)}
           </div>
         </div>
 
-        <div style={{ background: '#fdf2e3', borderRadius: 12, padding: '16px 20px', border: '1px solid #f5deb3' }}>
-          <div style={{ fontSize: 11.5, color: '#9a6212', fontWeight: 600, marginBottom: 5 }}>Due This Week</div>
-          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: '#9a6212' }}>
+        <div style={{ background: 'var(--warning-bg)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--warning-border)' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--warning-text)', fontWeight: 600, marginBottom: 5 }}>Due This Week</div>
+          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--warning-text)' }}>
             {inr(summary.dueThisWeek)}
           </div>
         </div>
@@ -185,7 +201,7 @@ export default async function DashboardPage() {
           { label: 'Active vendors', value: summary.activeVendors, color: 'var(--text)', link: '/vendors' },
           { label: 'Pending review', value: summary.pendingReviewCount, color: summary.pendingReviewCount > 0 ? '#9a6212' : 'var(--text)', link: '/invoices?status=pending_review' },
           { label: 'Paid this month', value: summary.paidThisMonthCount, color: '#2a7a48', link: '/invoices?status=paid' },
-          { label: 'Unmatched txns', value: summary.unmatchedTxns, color: summary.unmatchedTxns > 0 ? '#2a5fd0' : 'var(--text)', link: '/reconciliation' },
+          { label: 'Txns to review', value: summary.unmatchedTxns, color: summary.unmatchedTxns > 0 ? '#2a5fd0' : 'var(--text)', link: '/reconciliation' },
         ].map((stat) => (
           <Link
             key={stat.label}

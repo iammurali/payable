@@ -1,8 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
+import { effectiveCategory } from '@/lib/payees'
+import { Prisma } from '@/app/generated/prisma/client'
 
-export async function GET() {
+const PAGE_SIZE = 50
+
+// Paginated transaction listing for the "All transactions" tab.
+export async function GET(req: NextRequest) {
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
@@ -11,50 +16,61 @@ export async function GET() {
       where: { orgId: org.id },
       orderBy: { createdAt: 'desc' },
     })
-    if (!statement) return NextResponse.json({ stats: { matched: 0, total: 0, needsReview: 0, pct: 0 }, transactions: [] })
+    if (!statement) return NextResponse.json({ transactions: [], total: 0, page: 1 })
 
-    const txns = await prisma.bankTransaction.findMany({
-      where: { statementId: statement.id },
-      include: {
-        suggestions: {
-          include: { invoice: { include: { vendor: true } } },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
-      },
-      orderBy: { txnDate: 'desc' },
+    const { searchParams } = new URL(req.url)
+    const direction = searchParams.get('direction')
+    const state = searchParams.get('state')
+    const q = searchParams.get('q')?.trim()
+    const page = Math.max(1, Number(searchParams.get('page') ?? 1))
+
+    const where: Prisma.BankTransactionWhereInput = {
+      statementId: statement.id,
+      ...(direction ? { direction } : {}),
+      ...(state ? { matchState: state as Prisma.BankTransactionWhereInput['matchState'] } : {}),
+      ...(q
+        ? {
+            OR: [
+              { description: { contains: q, mode: 'insensitive' } },
+              { partyName: { contains: q, mode: 'insensitive' } },
+              { partyUpiId: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    }
+
+    const [total, txns] = await Promise.all([
+      prisma.bankTransaction.count({ where }),
+      prisma.bankTransaction.findMany({
+        where,
+        include: { payee: true },
+        orderBy: [{ txnDate: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      }),
+    ])
+
+    return NextResponse.json({
+      total,
+      page,
+      pageSize: PAGE_SIZE,
+      transactions: txns.map((t) => {
+        const cat = effectiveCategory(t)
+        return {
+          id: t.id,
+          date: t.txnDate.toISOString().split('T')[0],
+          description: t.description,
+          partyName: t.partyName,
+          partyUpiId: t.partyUpiId,
+          amount: Number(t.amount),
+          direction: t.direction,
+          matchState: t.matchState,
+          category: cat.category,
+          categoryConfirmed: cat.confirmed,
+          payeeId: t.payeeId,
+        }
+      }),
     })
-
-    const total = txns.length
-    const matched = txns.filter((t) => t.matchState === 'confirmed').length
-    const ignored = txns.filter((t) => t.matchState === 'ignored').length
-    const needsReview = total - matched - ignored
-    const pct = total > 0 ? Math.round((matched / total) * 100) : 0
-
-    const transactions = txns.map((txn) => {
-      const sugg = txn.suggestions[0] ?? null
-      return {
-        id: txn.id,
-        date: txn.txnDate.toISOString().split('T')[0],
-        description: txn.description,
-        amount: Number(txn.amount),
-        direction: txn.direction,
-        matchState: txn.matchState,
-        suggestion: sugg
-          ? {
-              invoiceNumber: sugg.invoice?.number ?? null,
-              vendorName: sugg.invoice?.vendor.name ?? null,
-              invoiceId: sugg.invoiceId,
-              amount: sugg.invoice ? Number(sugg.invoice.total) : null,
-              confidence: sugg.confidence,
-              reason: sugg.reason,
-              isAccepted: sugg.isAccepted,
-            }
-          : null,
-      }
-    })
-
-    return NextResponse.json({ stats: { matched, total, needsReview, pct }, transactions })
   } catch (e) {
     console.error(e)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

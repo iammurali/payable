@@ -85,7 +85,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             </div>
             {inv.fileType === 'image' ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={inv.fileUrl!} alt="Source invoice" style={{ width: '100%', display: 'block', maxHeight: 600, objectFit: 'contain', background: '#f6f7f9' }} />
+              <img src={inv.fileUrl!} alt="Source invoice" style={{ width: '100%', display: 'block', maxHeight: 600, objectFit: 'contain', background: 'var(--app-bg)' }} />
             ) : (
               <iframe src={inv.fileUrl!} style={{ width: '100%', height: 560, border: 'none', display: 'block' }} title="Source invoice PDF" />
             )}

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
-import { computeStatus } from '@/lib/invoice-status'
-import { InvoiceStatus } from '@/app/generated/prisma/client'
+import { acceptSuggestion, suggestionInclude } from '@/lib/reconcile'
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -13,71 +12,19 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
     const txn = await prisma.bankTransaction.findUnique({
       where: { id },
-      include: { suggestions: { orderBy: { createdAt: 'desc' }, take: 1, include: { invoice: true } } },
+      include: {
+        suggestions: { orderBy: { createdAt: 'desc' }, take: 1, include: suggestionInclude },
+      },
     })
     if (!txn) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     const sugg = txn.suggestions[0]
-    if (!sugg?.invoiceId || !sugg.invoice) {
+    if (!sugg || (!sugg.invoiceId && !sugg.paymentId)) {
       return NextResponse.json({ error: 'No suggestion to confirm' }, { status: 400 })
     }
 
-    const inv = sugg.invoice
-    const newAmountPaid = inv.amountPaid + txn.amount
-    const dateStr = txn.txnDate.toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    })
-
-    const newStatus = computeStatus({
-      amountPaid: Number(newAmountPaid),
-      total: Number(inv.total),
-      dueDate: inv.dueDate,
-      confirmed: true,
-    })
-
-    await prisma.$transaction(async (tx2) => {
-      await tx2.payment.create({
-        data: {
-          orgId: org.id,
-          invoiceId: sugg.invoiceId!,
-          txnId: id,
-          amount: txn.amount,
-          paidOn: txn.txnDate,
-          recordedBy: user?.id,
-        },
-      })
-
-      await tx2.invoice.update({
-        where: { id: sugg.invoiceId! },
-        data: {
-          amountPaid: newAmountPaid,
-          status: newStatus as InvoiceStatus,
-          paidVia: `Statement · ${dateStr}`,
-        },
-      })
-
-      await tx2.bankTransaction.update({
-        where: { id },
-        data: { matchState: 'confirmed' },
-      })
-
-      await tx2.matchSuggestion.update({
-        where: { id: sugg.id },
-        data: { isAccepted: true },
-      })
-
-      await tx2.auditEvent.create({
-        data: {
-          orgId: org.id,
-          actorId: user?.id,
-          kind: 'paid',
-          entityType: 'invoice',
-          entityId: sugg.invoiceId!,
-          message: `Invoice ${inv.number} marked Paid via statement match`,
-        },
-      })
+    await prisma.$transaction(async (tx) => {
+      await acceptSuggestion(tx, org.id, user?.id ?? null, sugg)
     })
 
     return NextResponse.json({ success: true })

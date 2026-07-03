@@ -127,15 +127,15 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
   }
 
   if (loading) return <div style={{ padding: 32, fontSize: 13, color: 'var(--text-muted)' }}>Loading…</div>
-  if (error && !extraction) return <div style={{ padding: 32, fontSize: 13, color: '#b3322b' }}>{error}</div>
+  if (error && !extraction) return <div style={{ padding: 32, fontSize: 13, color: 'var(--danger-text)' }}>{error}</div>
 
   if (done) {
     return (
       <div style={{ padding: 32, maxWidth: 480 }}>
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '40px 32px', textAlign: 'center' }}>
-          <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#e9f6ee', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+          <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'var(--success-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
             <svg width="22" height="22" fill="none" viewBox="0 0 24 24">
-              <path d="M5 13l4 4L19 7" stroke="#2a7a48" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5 13l4 4L19 7" stroke="var(--success-text)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
           <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Invoice created</div>
@@ -160,13 +160,13 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
         <span style={{ color: 'var(--border)' }}>/</span>
         <span style={{ fontSize: 13, color: 'var(--text)', fontWeight: 600 }}>Review bill</span>
         {isReadonly && (
-          <span style={{ fontSize: 11, color: '#166534', background: '#dcfce7', padding: '2px 8px', borderRadius: 5, fontWeight: 600 }}>Confirmed</span>
+          <span style={{ fontSize: 11, color: 'var(--ext-confirmed-color)', background: 'var(--ext-confirmed-bg)', padding: '2px 8px', borderRadius: 5, fontWeight: 600 }}>Confirmed</span>
         )}
       </div>
 
       {extraction.status === 'pending_ai' && (
-        <div style={{ marginBottom: 18, padding: '12px 16px', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 9, fontSize: 13, color: '#92400e' }}>
-          This bill hasn&apos;t been processed yet. Go back to the <Link href="/extractions" style={{ color: '#92400e', fontWeight: 600 }}>queue</Link> and select it to extract with AI first.
+        <div style={{ marginBottom: 18, padding: '12px 16px', background: 'var(--ext-pending-bg)', border: '1px solid var(--warning-border)', borderRadius: 9, fontSize: 13, color: 'var(--ext-pending-color)' }}>
+          This bill hasn&apos;t been processed yet. Go back to the <Link href="/extractions" style={{ color: 'var(--ext-pending-color)', fontWeight: 600 }}>queue</Link> and select it to extract with AI first.
         </div>
       )}
 
@@ -198,15 +198,15 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
                       onChange={(!f.readonly && !isReadonly) ? (e) => setFields({ ...fields, [f.key]: e.target.value }) : undefined}
                       style={{
                         ...inputStyle,
-                        borderColor: f.lowConf ? '#f5a623' : undefined,
-                        background: f.lowConf ? '#fdf6ea' : (f.readonly || isReadonly) ? '#f1f2f5' : 'var(--surface2)',
+                        borderColor: f.lowConf ? 'var(--warning-text)' : undefined,
+                        background: f.lowConf ? 'var(--warning-bg2)' : (f.readonly || isReadonly) ? 'var(--chip-unpaid-bg)' : 'var(--surface2)',
                         fontFamily: f.type === 'number' ? "'JetBrains Mono', monospace" : 'inherit',
                         color: (f.readonly || isReadonly) ? 'var(--text-muted)' : 'var(--text)',
                         paddingRight: f.lowConf ? 80 : undefined,
                       }}
                     />
                     {f.lowConf && (
-                      <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', fontSize: 10, color: '#9a6212', fontWeight: 700, background: '#fdf2e3', padding: '1px 5px', borderRadius: 4 }}>
+                      <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', fontSize: 10, color: 'var(--warning-text)', fontWeight: 700, background: 'var(--warning-bg)', padding: '1px 5px', borderRadius: 4 }}>
                         LOW CONF
                       </span>
                     )}
@@ -239,22 +239,22 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
           )}
 
           {raw?.detectedBankAccount?.isNew && !isReadonly && (
-            <div style={{ background: '#fdf2e3', border: '1px solid #f5deb3', borderRadius: 10, padding: '14px 16px' }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: '#9a6212', marginBottom: 6 }}>New bank account detected</div>
-              <div style={{ fontSize: 12, color: '#9a6212' }}>
+            <div style={{ background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: 10, padding: '14px 16px' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--warning-text)', marginBottom: 6 }}>New bank account detected</div>
+              <div style={{ fontSize: 12, color: 'var(--warning-text)' }}>
                 {raw.detectedBankAccount.bankName} ••••{raw.detectedBankAccount.last4}
                 {raw.detectedBankAccount.ifsc ? ` · ${raw.detectedBankAccount.ifsc}` : ''}
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer' }}>
                 <input type="checkbox" checked={addBankAccount} onChange={e => setAddBankAccount(e.target.checked)} />
-                <span style={{ fontSize: 12, color: '#9a6212', fontWeight: 500 }}>Add this account to the vendor</span>
+                <span style={{ fontSize: 12, color: 'var(--warning-text)', fontWeight: 500 }}>Add this account to the vendor</span>
               </label>
             </div>
           )}
 
           {raw && !isReadonly && (
-            <div style={{ padding: '12px 16px', background: extraction.matchedVendor ? '#e9f6ee' : '#f1edfb', border: `1px solid ${extraction.matchedVendor ? '#c3e6d0' : '#d4c6f5'}`, borderRadius: 10 }}>
-              <div style={{ fontSize: 12.5, color: extraction.matchedVendor ? '#2a7a48' : '#6b4bc4' }}>
+            <div style={{ padding: '12px 16px', background: extraction.matchedVendor ? 'var(--success-bg)' : 'var(--purple-bg)', border: `1px solid ${extraction.matchedVendor ? 'var(--success-text)' : 'var(--purple-text)'}`, borderRadius: 10 }}>
+              <div style={{ fontSize: 12.5, color: extraction.matchedVendor ? 'var(--success-text)' : 'var(--purple-text)' }}>
                 {extraction.matchedVendor
                   ? <>Matched vendor: <strong>{extraction.matchedVendor.name}</strong></>
                   : <><strong>New vendor:</strong> &ldquo;{raw.vendorName}&rdquo; will be created.</>
@@ -264,24 +264,24 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
           )}
 
           {error && (
-            <div style={{ padding: '12px 14px', background: '#fcecec', border: '1px solid #f5c6c4', borderRadius: 8 }}>
-              <div style={{ fontSize: 12.5, color: '#b3322b', marginBottom: duplicateInvoiceId ? 10 : 0 }}>{error}</div>
+            <div style={{ padding: '12px 14px', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: 8 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--danger-text)', marginBottom: duplicateInvoiceId ? 10 : 0 }}>{error}</div>
               {duplicateInvoiceId && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Link
                     href={`/invoices/${duplicateInvoiceId}`}
-                    style={{ fontSize: 12.5, color: '#b3322b', fontWeight: 600, textDecoration: 'underline' }}
+                    style={{ fontSize: 12.5, color: 'var(--danger-text)', fontWeight: 600, textDecoration: 'underline' }}
                   >
                     View existing invoice →
                   </Link>
-                  <span style={{ color: '#f5c6c4' }}>·</span>
+                  <span style={{ color: 'var(--danger-border)' }}>·</span>
                   <button
                     onClick={async () => {
                       await fetch(`/api/invoices/${duplicateInvoiceId}`, { method: 'DELETE' })
                       setError(null)
                       setDuplicateInvoiceId(null)
                     }}
-                    style={{ fontSize: 12.5, color: '#b3322b', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, padding: 0, textDecoration: 'underline' }}
+                    style={{ fontSize: 12.5, color: 'var(--danger-text)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, padding: 0, textDecoration: 'underline' }}
                   >
                     Delete existing &amp; save this one
                   </button>
@@ -322,7 +322,7 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
               </div>
               {extraction.fileType === 'image' ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={extraction.fileUrl} alt="Invoice" style={{ width: '100%', display: 'block', maxHeight: 600, objectFit: 'contain', background: '#f6f7f9' }} />
+                <img src={extraction.fileUrl} alt="Invoice" style={{ width: '100%', display: 'block', maxHeight: 600, objectFit: 'contain', background: 'var(--app-bg)' }} />
               ) : (
                 <iframe src={extraction.fileUrl} style={{ width: '100%', height: 560, border: 'none', display: 'block' }} title="Invoice PDF" />
               )}

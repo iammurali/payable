@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
-import { computeStatus } from '@/lib/invoice-status'
-import { InvoiceStatus } from '@/app/generated/prisma/client'
+import { acceptSuggestion, suggestionInclude } from '@/lib/reconcile'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -21,66 +20,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const inv = await prisma.invoice.findUnique({ where: { id: invoiceId } })
     if (!inv) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
 
-    const newAmountPaid = inv.amountPaid + txn.amount
-    const dateStr = txn.txnDate.toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    })
-
-    const newStatus = computeStatus({
-      amountPaid: Number(newAmountPaid),
-      total: Number(inv.total),
-      dueDate: inv.dueDate,
-      confirmed: true,
-    })
-
-    await prisma.$transaction(async (tx2) => {
-      await tx2.matchSuggestion.create({
-        data: {
-          txnId: id,
-          invoiceId,
-          confidence: 'high',
-          reason: 'Manually matched',
-          isAccepted: true,
-        },
+    await prisma.$transaction(async (tx) => {
+      const sugg = await tx.matchSuggestion.create({
+        data: { txnId: id, invoiceId, confidence: 'high', reason: 'Manually matched' },
+        include: suggestionInclude,
       })
-
-      await tx2.payment.create({
-        data: {
-          orgId: org.id,
-          invoiceId,
-          txnId: id,
-          amount: txn.amount,
-          paidOn: txn.txnDate,
-          recordedBy: user?.id,
-        },
-      })
-
-      await tx2.invoice.update({
-        where: { id: invoiceId },
-        data: {
-          amountPaid: newAmountPaid,
-          status: newStatus as InvoiceStatus,
-          paidVia: `Statement · ${dateStr}`,
-        },
-      })
-
-      await tx2.bankTransaction.update({
-        where: { id },
-        data: { matchState: 'confirmed' },
-      })
-
-      await tx2.auditEvent.create({
-        data: {
-          orgId: org.id,
-          actorId: user?.id,
-          kind: 'paid',
-          entityType: 'invoice',
-          entityId: invoiceId,
-          message: `Invoice ${inv.number} matched and marked Paid via statement`,
-        },
-      })
+      await acceptSuggestion(tx, org.id, user?.id ?? null, sugg)
     })
 
     return NextResponse.json({ success: true })

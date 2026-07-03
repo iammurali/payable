@@ -1,9 +1,9 @@
 type Confidence = 'high' | 'medium' | 'low'
 
 const config: Record<Confidence, { bg: string; color: string; label: string }> = {
-  high: { bg: '#e9f6ee', color: '#2a7a48', label: 'High' },
-  medium: { bg: '#fdf2e3', color: '#9a6212', label: 'Med' },
-  low: { bg: '#f1f2f5', color: '#646b75', label: 'Low' },
+  high:   { bg: 'var(--chip-paid-bg)',    color: 'var(--chip-paid-color)',    label: 'High' },
+  medium: { bg: 'var(--chip-pending-bg)', color: 'var(--chip-pending-color)', label: 'Med' },
+  low:    { bg: 'var(--chip-unpaid-bg)',  color: 'var(--chip-unpaid-color)',  label: 'Low' },
 }
 
 export function ConfBadge({ conf }: { conf: Confidence }) {
