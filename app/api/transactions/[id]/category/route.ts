@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
-import { isValidCategory, CATEGORY_LABELS } from '@/lib/categories'
+import { isValidCategory, labelFor } from '@/lib/categories'
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -37,8 +37,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           entityType: 'bank_transaction',
           entityId: id,
           message: applyToPayee && txn.payee
-            ? `${txn.payee.name} categorised as ${CATEGORY_LABELS[category]} (rule saved)`
-            : `Bank transaction categorised as ${CATEGORY_LABELS[category]}`,
+            ? `${txn.payee.name} categorised as ${labelFor(category)} (rule saved)`
+            : `Bank transaction categorised as ${labelFor(category)}`,
         },
       })
     })

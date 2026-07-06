@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "db:seed": "npx tsx prisma/seed.ts"
+    "db:seed": "npx tsx prisma/seed.ts",
+    "db:clear": "npx tsx prisma/clear.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"

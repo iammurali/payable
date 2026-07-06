@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
-import { isValidCategory, CATEGORY_LABELS } from '@/lib/categories'
+import { isValidCategory, labelFor } from '@/lib/categories'
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       })
 
       const parts: string[] = []
-      if (category !== undefined) parts.push(`categorised as ${CATEGORY_LABELS[category]}`)
+      if (category !== undefined) parts.push(`categorised as ${labelFor(category)}`)
       if (vendorId !== undefined) parts.push(vendorId ? 'linked to vendor' : 'unlinked from vendor')
       await tx.auditEvent.create({
         data: {

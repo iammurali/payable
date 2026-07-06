@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { inr } from '@/lib/money'
 import { ConfBadge } from '@/components/ui/ConfBadge'
-import { CATEGORY_LABELS, CATEGORY_COLORS, DEBIT_CATEGORIES, CREDIT_CATEGORIES } from '@/lib/categories'
+import { labelFor, colorFor, slugifyCategory, DEBIT_CATEGORIES, CREDIT_CATEGORIES } from '@/lib/categories'
+import { AIAnalysePanel } from '@/components/AIAnalysePanel'
 
 // ─── Types (shared with the server page) ─────────────────────────────────────
 
@@ -27,13 +28,15 @@ export type MatchCard = {
 export type NeedsGroup = {
   key: string
   payeeId: string | null
+  vendorId: string | null
+  ruleConfirmed: boolean
   name: string
   sub: string | null
   suggestedCategory: string
   count: number
   total: number
   lastDate: string
-  txns: { id: string; date: string; ref: string; amount: number; lowHint: string | null }[]
+  txns: { id: string; date: string; ref: string; description: string; amount: number; lowHint: string | null }[]
 }
 
 export type AutoRow = {
@@ -98,38 +101,78 @@ const matchStateLabels: Record<string, { bg: string; color: string; label: strin
 
 function CategoryChip({ category }: { category: string | null }) {
   if (!category) return null
-  const s = CATEGORY_COLORS[category] ?? CATEGORY_COLORS.other
+  const s = colorFor(category)
   return (
     <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color, whiteSpace: 'nowrap' }}>
-      {CATEGORY_LABELS[category] ?? category}
+      {labelFor(category)}
     </span>
   )
 }
 
+// Category dropdown with the org's custom categories and a "create your own"
+// escape hatch (typed label is slugified into a new category key).
 function CategorySelect({
   value,
   onChange,
   options,
+  customs = [],
   disabled,
 }: {
   value: string
   onChange: (v: string) => void
   options: string[]
+  customs?: string[]
   disabled?: boolean
 }) {
+  const [adding, setAdding] = useState(false)
+  const [newLabel, setNewLabel] = useState('')
+  const known = new Set([...options, ...customs])
+
+  if (adding) {
+    const slug = slugifyCategory(newLabel)
+    return (
+      <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+        <input
+          autoFocus
+          value={newLabel}
+          onChange={(e) => setNewLabel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && slug) { onChange(slug); setAdding(false) } if (e.key === 'Escape') setAdding(false) }}
+          placeholder="New category name"
+          style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--brand)', background: 'var(--surface)', color: 'var(--text)', width: 140 }}
+        />
+        <button disabled={!slug} onClick={() => { onChange(slug); setAdding(false) }}
+          style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 600, borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', cursor: 'pointer' }}>
+          Add
+        </button>
+        <button onClick={() => setAdding(false)}
+          style={{ padding: '4px 6px', fontSize: 11.5, borderRadius: 6, border: 'none', background: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          ✕
+        </button>
+      </span>
+    )
+  }
+
   return (
     <select
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => {
+        if (e.target.value === '__new__') { setNewLabel(''); setAdding(true) }
+        else onChange(e.target.value)
+      }}
       style={{
         padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)',
         background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer',
       }}
     >
+      {!known.has(value) && <option value={value}>{labelFor(value)}</option>}
       {options.map((c) => (
-        <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+        <option key={c} value={c}>{labelFor(c)}</option>
       ))}
+      {customs.filter((c) => !options.includes(c)).map((c) => (
+        <option key={c} value={c}>{labelFor(c)}</option>
+      ))}
+      <option value="__new__">＋ New category…</option>
     </select>
   )
 }
@@ -198,13 +241,19 @@ function MatchCardRow({
 function NeedsGroupRow({
   grp,
   openInvoices,
+  vendors,
+  customs,
   onSaveCategory,
   onMatchInvoice,
+  onCreateVendor,
 }: {
   grp: NeedsGroup
   openInvoices: OpenInvoiceOption[]
-  onSaveCategory: (grp: NeedsGroup, category: string, always: boolean) => Promise<void>
+  vendors: VendorOption[]
+  customs: string[]
+  onSaveCategory: (grp: NeedsGroup, category: string, always: boolean, vendorId: string | null) => Promise<boolean>
   onMatchInvoice: (txnId: string, invoiceId: string) => Promise<void>
+  onCreateVendor: (name: string) => Promise<VendorOption | null>
 }) {
   const [category, setCategory] = useState(grp.suggestedCategory)
   const [always, setAlways] = useState(true)
@@ -212,15 +261,38 @@ function NeedsGroupRow({
   const [busy, setBusy] = useState(false)
   const [pickFor, setPickFor] = useState<string | null>(null)
   const [pickInvoice, setPickInvoice] = useState('')
+  const [vendorId, setVendorId] = useState(grp.vendorId ?? '')
+  const [addingVendor, setAddingVendor] = useState(false)
+  const [newVendorName, setNewVendorName] = useState('')
+  const [saveState, setSaveState] = useState<'idle' | 'saved' | 'failed'>('idle')
 
   async function save() {
+    if (busy) return
     setBusy(true)
-    try { await onSaveCategory(grp, category, always) } finally { setBusy(false) }
+    setSaveState('idle')
+    try {
+      const ok = await onSaveCategory(grp, category, always, vendorId || null)
+      setSaveState(ok ? 'saved' : 'failed')
+      // Vendor-payment groups stay on screen until their payments are matched
+      // to invoices — open the txn list so the next step is obvious.
+      if (ok && category === 'vendor_payment') setExpanded(true)
+    } finally { setBusy(false) }
   }
+
+  async function createVendor() {
+    if (!newVendorName.trim()) return
+    setBusy(true)
+    try {
+      const v = await onCreateVendor(newVendorName.trim())
+      if (v) { setVendorId(v.id); setAddingVendor(false) }
+    } finally { setBusy(false) }
+  }
+
+  const ruled = grp.ruleConfirmed || saveState === 'saved'
 
   return (
     <div style={{
-      background: 'var(--surface)', borderRadius: 10, border: '1px solid #f0dcb8',
+      background: 'var(--surface)', borderRadius: 10, border: `1px solid ${ruled ? '#c3e6d0' : '#f0dcb8'}`,
       padding: '11px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.06)', opacity: busy ? 0.6 : 1,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -231,16 +303,53 @@ function NeedsGroupRow({
           </svg>
         </button>
         <div style={{ flex: 1, minWidth: 180 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{grp.name}</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {grp.name}
+            {ruled && (
+              <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 10.5, fontWeight: 600, background: '#e9f6ee', color: '#2a7a48', whiteSpace: 'nowrap' }}>
+                ✓ rule saved
+              </span>
+            )}
+          </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
             {grp.sub ? grp.sub + ' · ' : ''}{grp.count} txn{grp.count !== 1 ? 's' : ''} · last {grp.lastDate}
+            {ruled && ' · awaiting invoice match'}
           </div>
         </div>
         <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
           {inr(grp.total)}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CategorySelect value={category} onChange={setCategory} options={DEBIT_CATEGORIES} disabled={busy} />
+          <CategorySelect value={category} onChange={setCategory} options={DEBIT_CATEGORIES} customs={customs} disabled={busy} />
+          {category === 'vendor_payment' && grp.payeeId && (
+            addingVendor ? (
+              <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                <input autoFocus value={newVendorName} onChange={(e) => setNewVendorName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') createVendor(); if (e.key === 'Escape') setAddingVendor(false) }}
+                  placeholder="New vendor name"
+                  style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--brand)', background: 'var(--surface)', color: 'var(--text)', width: 150 }} />
+                <button onClick={createVendor} disabled={!newVendorName.trim() || busy}
+                  style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 600, borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', cursor: 'pointer' }}>
+                  Add
+                </button>
+                <button onClick={() => setAddingVendor(false)}
+                  style={{ padding: '4px 6px', fontSize: 11.5, borderRadius: 6, border: 'none', background: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                  ✕
+                </button>
+              </span>
+            ) : (
+              <select value={vendorId} disabled={busy}
+                onChange={(e) => {
+                  if (e.target.value === '__new__') { setNewVendorName(grp.name); setAddingVendor(true) }
+                  else setVendorId(e.target.value)
+                }}
+                style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: vendorId ? 'var(--text)' : 'var(--text-muted)', cursor: 'pointer', maxWidth: 170 }}>
+                <option value="">Link vendor…</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                <option value="__new__">＋ New vendor…</option>
+              </select>
+            )
+          )}
           {grp.payeeId && (
             <label style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
               <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} style={{ cursor: 'pointer' }} />
@@ -248,18 +357,36 @@ function NeedsGroupRow({
             </label>
           )}
           <button onClick={save} disabled={busy}
-            style={{ padding: '5px 12px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
-            Save
+            style={{
+              padding: '5px 12px', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
+              background: saveState === 'saved' ? '#e9f6ee' : 'var(--brand)',
+              color: saveState === 'saved' ? '#2a7a48' : '#fff',
+            }}>
+            {busy ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : ruled ? 'Update' : 'Save'}
           </button>
         </div>
       </div>
 
+      {saveState === 'saved' && category === 'vendor_payment' && (
+        <div style={{ marginTop: 8, fontSize: 12, color: '#2a7a48', background: '#e9f6ee', border: '1px solid #c3e6d0', borderRadius: 7, padding: '6px 10px' }}>
+          Rule saved{always ? ' for all future statements' : ''}{vendorId ? ' and vendor linked' : ''}. Vendor payments stay here until each
+          transaction is matched to an invoice below — that&apos;s what moves them into the vendor ledger.
+        </div>
+      )}
+      {saveState === 'failed' && (
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--danger-text)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: 7, padding: '6px 10px' }}>
+          Could not save — please try again.
+        </div>
+      )}
+
       {expanded && (
         <div style={{ marginTop: 10, borderTop: '1px solid var(--border3)', paddingTop: 8 }}>
           {grp.txns.map((t) => (
-            <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 0 5px 24px', fontSize: 12, flexWrap: 'wrap' }}>
+            <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '5px 0 5px 24px', fontSize: 12, flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--text-muted)', minWidth: 74 }}>{t.date}</span>
-              <span style={{ flex: 1, color: 'var(--text-mid)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 140 }}>{t.ref}</span>
+              <span style={{ flex: 1, color: 'var(--text-mid)', minWidth: 220, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.5, wordBreak: 'break-all' }}>
+                {t.description}
+              </span>
               {t.lowHint && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>maybe {t.lowHint}</span>}
               <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, color: 'var(--text)' }}>{inr(t.amount)}</span>
               {pickFor === t.id ? (
@@ -317,8 +444,38 @@ export function ReconClient({
   const [resolvedDelta, setResolvedDelta] = useState(0)
   const [matchLimit, setMatchLimit] = useState(30)
   const [needsLimit, setNeedsLimit] = useState(30)
+  const [ruledLimit, setRuledLimit] = useState(30)
   const [autoOpen, setAutoOpen] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
+  const [customs, setCustoms] = useState<string[]>([])
+  // Vendors created inline, merged over the server list — never replaced by a
+  // stale server prop, so a just-created vendor can't vanish from pickers.
+  const [extraVendors, setExtraVendors] = useState<VendorOption[]>([])
+  const vendorList = (() => {
+    const known = new Set(vendors.map((v) => v.id))
+    return [...vendors, ...extraVendors.filter((v) => !known.has(v.id))].sort((a, b) => a.name.localeCompare(b.name))
+  })()
+
+  useEffect(() => {
+    fetch('/api/categories')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setCustoms(d.categories.filter((c: { builtin: boolean }) => !c.builtin).map((c: { key: string }) => c.key)) })
+      .catch(() => {})
+  }, [])
+
+  const createVendor = useCallback(async (name: string): Promise<VendorOption | null> => {
+    const res = await fetch('/api/vendors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    if (!res.ok) return null
+    const data = await res.json()
+    const v = { id: data.vendor?.id ?? data.id, name }
+    if (!v.id) return null
+    setExtraVendors((prev) => [...prev, v])
+    return v
+  }, [])
 
   // Server refresh delivered new props — local optimistic state is stale.
   useEffect(() => {
@@ -329,6 +486,8 @@ export function ReconClient({
 
   const visibleMatches = matches.filter((m) => !hiddenMatches.has(m.id))
   const visibleNeeds = needsGroups.filter((g) => !hiddenGroups.has(g.key))
+  const pendingNeeds = visibleNeeds.filter((g) => !g.ruleConfirmed)
+  const ruledNeeds = visibleNeeds.filter((g) => g.ruleConfirmed)
   const resolved = Math.min(stats.resolvedDebits + resolvedDelta, stats.totalDebits)
   const pct = stats.totalDebits > 0 ? Math.round((resolved / stats.totalDebits) * 100) : 0
 
@@ -352,21 +511,33 @@ export function ReconClient({
     }
   }
 
-  const saveGroupCategory = useCallback(async (grp: NeedsGroup, category: string, always: boolean) => {
+  const saveGroupCategory = useCallback(async (grp: NeedsGroup, category: string, always: boolean, vendorId: string | null) => {
+    // Vendor links live on the payee regardless of whether the category rule
+    // is per-transaction or a durable payee rule.
+    const vendorPatch = grp.payeeId && vendorId !== (grp.vendorId ?? null) ? { vendorId } : {}
     if (grp.payeeId && always) {
       const res = await fetch(`/api/payees/${grp.payeeId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category }),
+        body: JSON.stringify({ category, ...vendorPatch }),
       })
-      if (!res.ok) return
+      if (!res.ok) return false
     } else {
       for (const t of grp.txns) {
-        await fetch(`/api/transactions/${t.id}/category`, {
+        const res = await fetch(`/api/transactions/${t.id}/category`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ category, applyToPayee: false }),
         })
+        if (!res.ok) return false
+      }
+      if (grp.payeeId && 'vendorId' in vendorPatch) {
+        const res = await fetch(`/api/payees/${grp.payeeId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(vendorPatch),
+        })
+        if (!res.ok) return false
       }
     }
     // Vendor payments aren't resolved by categorising — they still need an
@@ -376,6 +547,7 @@ export function ReconClient({
       setResolvedDelta((d) => d + grp.count)
     }
     router.refresh()
+    return true
   }, [router])
 
   const matchInvoice = useCallback(async (txnId: string, invoiceId: string) => {
@@ -441,6 +613,8 @@ export function ReconClient({
             )}
           </div>
 
+          {(pendingNeeds.length > 0 || ruledNeeds.length > 0) && <AIAnalysePanel />}
+
           {visibleMatches.length > 0 && (
             <div style={{ marginBottom: 22 }}>
               <div style={sectionTitle}>Invoice &amp; payment matches · {visibleMatches.length}</div>
@@ -459,19 +633,44 @@ export function ReconClient({
             </div>
           )}
 
-          {visibleNeeds.length > 0 && (
+          {pendingNeeds.length > 0 && (
             <div style={{ marginBottom: 22 }}>
-              <div style={sectionTitle}>Needs a category or invoice · {visibleNeeds.reduce((s, g) => s + g.count, 0)} txns across {visibleNeeds.length} payees</div>
+              <div style={sectionTitle}>Needs a category or invoice · {pendingNeeds.reduce((s, g) => s + g.count, 0)} txns across {pendingNeeds.length} payees</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {visibleNeeds.slice(0, needsLimit).map((grp) => (
+                {pendingNeeds.slice(0, needsLimit).map((grp) => (
                   <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
-                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} />
+                    vendors={vendorList} customs={customs}
+                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
                 ))}
               </div>
-              {visibleNeeds.length > needsLimit && (
+              {pendingNeeds.length > needsLimit && (
                 <button onClick={() => setNeedsLimit((n) => n + 50)}
                   style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
-                  Show {Math.min(50, visibleNeeds.length - needsLimit)} more
+                  Show {Math.min(50, pendingNeeds.length - needsLimit)} more
+                </button>
+              )}
+            </div>
+          )}
+
+          {ruledNeeds.length > 0 && (
+            <div style={{ marginBottom: 22 }}>
+              <div style={sectionTitle}>
+                Rule saved — awaiting invoice match · {ruledNeeds.reduce((s, g) => s + g.count, 0)} txns across {ruledNeeds.length} payees
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '-4px 0 8px' }}>
+                You&apos;ve already categorised these. Add their invoices (Upload Invoice) and match each payment to move it into the vendor ledger.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {ruledNeeds.slice(0, ruledLimit).map((grp) => (
+                  <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
+                    vendors={vendorList} customs={customs}
+                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
+                ))}
+              </div>
+              {ruledNeeds.length > ruledLimit && (
+                <button onClick={() => setRuledLimit((n) => n + 50)}
+                  style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+                  Show {Math.min(50, ruledNeeds.length - ruledLimit)} more
                 </button>
               )}
             </div>
@@ -529,15 +728,15 @@ export function ReconClient({
         </div>
       )}
 
-      {tab === 'all' && <AllTransactionsTab />}
-      {tab === 'payees' && <PayeesTab vendors={vendors} />}
+      {tab === 'all' && <AllTransactionsTab customs={customs} />}
+      {tab === 'payees' && <PayeesTab vendors={vendorList} customs={customs} />}
     </div>
   )
 }
 
 // ─── All transactions tab ─────────────────────────────────────────────────────
 
-function AllTransactionsTab() {
+function AllTransactionsTab({ customs }: { customs: string[] }) {
   const [txns, setTxns] = useState<ListedTxn[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -639,7 +838,7 @@ function AllTransactionsTab() {
                     </td>
                     <td style={{ padding: '8px 14px' }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <CategorySelect value={t.category ?? 'other'} options={opts} onChange={(c) => setCategory(t, c)} />
+                        <CategorySelect value={t.category ?? 'other'} options={opts} customs={customs} onChange={(c) => setCategory(t, c)} />
                         {!t.categoryConfirmed && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>auto</span>}
                       </div>
                     </td>
@@ -674,7 +873,7 @@ function AllTransactionsTab() {
 
 // ─── Payees & rules tab ───────────────────────────────────────────────────────
 
-function PayeesTab({ vendors }: { vendors: VendorOption[] }) {
+function PayeesTab({ vendors, customs }: { vendors: VendorOption[]; customs: string[] }) {
   const [payees, setPayees] = useState<PayeeRow[]>([])
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(false)
@@ -738,7 +937,7 @@ function PayeesTab({ vendors }: { vendors: VendorOption[] }) {
                   </td>
                   <td style={{ padding: '9px 14px' }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <CategorySelect value={p.category ?? 'other'} options={DEBIT_CATEGORIES} onChange={(c) => update(p, { category: c })} />
+                      <CategorySelect value={p.category ?? 'other'} options={DEBIT_CATEGORIES} customs={customs} onChange={(c) => update(p, { category: c })} />
                       {!p.categoryConfirmed && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>auto</span>}
                     </div>
                   </td>

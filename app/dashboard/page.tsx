@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
@@ -159,7 +160,7 @@ const attentionKindStyle: Record<string, { bg: string; color: string; label: str
 
 export default async function DashboardPage() {
   const data = await getDashboardData()
-  if (!data) return <div style={{ padding: 32 }}>No org found.</div>
+  if (!data) redirect('/onboarding')
 
   const { summary, attention, upcoming, recentActivity } = data
 

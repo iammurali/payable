@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { effectiveCategory, isResolved } from '@/lib/payees'
@@ -118,6 +119,7 @@ async function getReconData() {
       id: txn.id,
       date: txn.txnDate.toISOString().split('T')[0],
       ref: txn.partyUpiId ?? txn.description.slice(0, 70),
+      description: txn.description,
       amount: Number(txn.amount),
       lowHint,
     }
@@ -131,6 +133,10 @@ async function getReconData() {
       needsMap.set(key, {
         key,
         payeeId: txn.payeeId,
+        vendorId: txn.payee?.vendorId ?? null,
+        // A confirmed vendor_payment rule means the human already decided —
+        // the group only lingers because its payments await invoice matches.
+        ruleConfirmed: !!txn.payee?.categoryConfirmed,
         name: txn.payee?.name ?? txn.partyName ?? txn.description.slice(0, 48),
         sub: txn.partyUpiId ?? (txn.partyName ? null : txn.description.slice(0, 70)),
         suggestedCategory: cat.category ?? 'other',
@@ -188,7 +194,7 @@ async function getReconData() {
 
 export default async function ReconciliationPage() {
   const data = await getReconData()
-  if (!data) return <div style={{ padding: 32 }}>No org found.</div>
+  if (!data) redirect('/onboarding')
 
   return (
     <div style={{ padding: '24px' }}>

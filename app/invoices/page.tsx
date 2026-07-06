@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
@@ -43,6 +44,7 @@ export default async function InvoicesPage({
 }: {
   searchParams: Promise<{ status?: string; q?: string }>
 }) {
+  if (!(await getDefaultOrg())) redirect('/onboarding')
   const sp = await searchParams
   const status = sp.status ?? 'all'
   const q = sp.q ?? ''

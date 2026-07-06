@@ -12,6 +12,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   internal_transfer: 'Internal transfer',
   customer_receipt: 'Customer receipt',
   aggregator_receipt: 'Aggregator receipt',
+  marketplace_remittance: 'Marketplace remittance',
   other: 'Other',
 }
 
@@ -28,7 +29,7 @@ export const DEBIT_CATEGORIES = [
   'other',
 ]
 
-export const CREDIT_CATEGORIES = ['customer_receipt', 'aggregator_receipt', 'refund', 'other']
+export const CREDIT_CATEGORIES = ['customer_receipt', 'aggregator_receipt', 'marketplace_remittance', 'refund', 'other']
 
 export const CATEGORY_COLORS: Record<string, { color: string; bg: string }> = {
   vendor_payment: { color: '#2a5fd0', bg: '#eef2fd' },
@@ -42,9 +43,34 @@ export const CATEGORY_COLORS: Record<string, { color: string; bg: string }> = {
   internal_transfer: { color: '#6b7280', bg: '#f3f4f6' },
   customer_receipt: { color: '#2a7a48', bg: '#e9f6ee' },
   aggregator_receipt: { color: '#2a5fd0', bg: '#eef2fd' },
+  marketplace_remittance: { color: '#0f766e', bg: '#ccfbf1' },
   other: { color: '#6b7280', bg: '#f3f4f6' },
 }
 
+// Users can create their own categories (e.g. "packaging", "rent"). A custom
+// category is any lowercase snake_case slug; built-ins get curated labels/colors,
+// customs get derived ones.
+const CUSTOM_KEY_RE = /^[a-z0-9][a-z0-9_]{1,39}$/
+
 export function isValidCategory(value: string): boolean {
-  return value in CATEGORY_LABELS
+  return value in CATEGORY_LABELS || CUSTOM_KEY_RE.test(value)
+}
+
+export function slugifyCategory(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+}
+
+export function labelFor(key: string): string {
+  if (key in CATEGORY_LABELS) return CATEGORY_LABELS[key]
+  const pretty = key.replace(/_/g, ' ')
+  return pretty.charAt(0).toUpperCase() + pretty.slice(1)
+}
+
+export function colorFor(key: string): { color: string; bg: string } {
+  return CATEGORY_COLORS[key] ?? { color: '#6b7280', bg: '#f3f4f6' }
 }

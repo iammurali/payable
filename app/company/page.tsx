@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
@@ -39,6 +40,7 @@ async function getCompanyData() {
 }
 
 export default async function CompanyPage() {
+  if (!(await getDefaultOrg())) redirect('/onboarding')
   const data = await getCompanyData()
   if (!data) return <div style={{ padding: 32 }}>No company account found.</div>
 

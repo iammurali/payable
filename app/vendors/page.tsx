@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
@@ -41,6 +42,7 @@ async function getVendors() {
 }
 
 export default async function VendorsPage() {
+  if (!(await getDefaultOrg())) redirect('/onboarding')
   const vendors = await getVendors()
 
   return (
