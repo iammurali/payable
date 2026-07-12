@@ -10,6 +10,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   tax_payment: 'Tax payment',
   refund: 'Refund',
   internal_transfer: 'Internal transfer',
+  owner_withdrawal: 'Profit withdrawal',
   customer_receipt: 'Customer receipt',
   aggregator_receipt: 'Aggregator receipt',
   marketplace_remittance: 'Marketplace remittance',
@@ -26,6 +27,7 @@ export const DEBIT_CATEGORIES = [
   'tax_payment',
   'refund',
   'internal_transfer',
+  'owner_withdrawal',
   'other',
 ]
 
@@ -41,6 +43,7 @@ export const CATEGORY_COLORS: Record<string, { color: string; bg: string }> = {
   tax_payment: { color: '#1e7148', bg: '#d1fae5' },
   refund: { color: '#c026d3', bg: '#fdf4ff' },
   internal_transfer: { color: '#6b7280', bg: '#f3f4f6' },
+  owner_withdrawal: { color: '#6b4bc4', bg: '#f1edfc' },
   customer_receipt: { color: '#2a7a48', bg: '#e9f6ee' },
   aggregator_receipt: { color: '#2a5fd0', bg: '#eef2fd' },
   marketplace_remittance: { color: '#0f766e', bg: '#ccfbf1' },

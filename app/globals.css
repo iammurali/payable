@@ -192,3 +192,19 @@ input, select, textarea, button {
   .sidebar-label { display: none !important; }
   .sidebar-upload-label { display: none !important; }
 }
+
+/* ── Mobile (phone) adjustments ──
+   Pages set their padding inline, so the overrides need !important. */
+.table-scroll { overflow-x: auto; }
+.table-scroll table { min-width: max-content; width: 100%; }
+
+@media (max-width: 640px) {
+  /* Every page root is main > div with inline 24px padding */
+  main > div { padding: 14px !important; }
+  /* Header: keep avatar, drop the name/role text */
+  .user-meta { display: none !important; }
+  /* Charts drawn with fixed-ish label widths scroll instead of squishing */
+  .chart-scroll { overflow-x: auto; }
+  .chart-scroll > * { min-width: 480px; }
+  .spend-name { width: 90px !important; }
+}

@@ -90,6 +90,7 @@ export default async function InvoicesPage({
       </div>
 
       <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>
+        <div className="table-scroll">
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: 'var(--surface2)' }}>
@@ -127,6 +128,7 @@ export default async function InvoicesPage({
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   )

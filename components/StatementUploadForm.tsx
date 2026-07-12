@@ -25,7 +25,9 @@ export function StatementUploadForm({ compact = false }: { compact?: boolean }) 
       fd.append('file', file)
       const res = await fetch('/api/statements', { method: 'POST', body: fd, redirect: 'manual' })
       if (res.type === 'opaqueredirect' || res.status === 302 || res.ok) {
-        window.location.href = '/reconciliation'
+        const data = await res.json().catch(() => null)
+        const params = data?.imported != null ? `?imported=${data.imported}&skipped=${data.skipped ?? 0}` : ''
+        window.location.href = '/reconciliation' + params
       } else {
         const data = await res.json().catch(() => ({}))
         setError(data.error ?? 'Upload failed')

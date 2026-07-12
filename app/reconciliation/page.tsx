@@ -18,8 +18,10 @@ async function getReconData() {
   })
   if (!statement) return { empty: true as const }
 
+  // Review covers ALL statements — with incremental uploads, older pending
+  // lines must stay in the inbox after a newer statement arrives.
   const debits = await prisma.bankTransaction.findMany({
-    where: { statementId: statement.id, direction: 'debit' },
+    where: { orgId: org.id, direction: 'debit' },
     include: {
       payee: true,
       suggestions: {
@@ -36,7 +38,7 @@ async function getReconData() {
 
   // Credits are informational — aggregate only.
   const creditAgg = await prisma.bankTransaction.aggregate({
-    where: { statementId: statement.id, direction: 'credit' },
+    where: { orgId: org.id, direction: 'credit' },
     _count: { _all: true },
     _sum: { amount: true },
   })
@@ -192,17 +194,34 @@ async function getReconData() {
   }
 }
 
-export default async function ReconciliationPage() {
+export default async function ReconciliationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ imported?: string; skipped?: string }>
+}) {
   const data = await getReconData()
   if (!data) redirect('/onboarding')
 
+  const { imported, skipped } = await searchParams
+  const importedN = imported ? Number(imported) : null
+  const skippedN = skipped ? Number(skipped) : 0
+
   return (
     <div style={{ padding: '24px' }}>
+      {importedN !== null && (
+        <div style={{
+          marginBottom: 16, padding: '9px 14px', borderRadius: 8, fontSize: 12.5,
+          background: '#e9f6ee', border: '1px solid #c3e6d0', color: '#2a7a48',
+        }}>
+          Statement imported: {importedN.toLocaleString('en-IN')} new transaction{importedN !== 1 ? 's' : ''}
+          {skippedN > 0 && <> · {skippedN.toLocaleString('en-IN')} duplicate{skippedN !== 1 ? 's' : ''} skipped (already imported earlier)</>}
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20, gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>Bank Reconciliation</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '4px 0 0' }}>
-            {!data.empty && data.periodLabel ? `Statement: ${data.periodLabel} · ` : ''}
+            {!data.empty && data.periodLabel ? `Latest statement: ${data.periodLabel} · ` : ''}
             Match payments to invoices, categorise the rest
           </p>
         </div>

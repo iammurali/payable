@@ -94,6 +94,7 @@ export default async function CompanyPage() {
         <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Bank Statements</span>
         </div>
+        <div className="table-scroll">
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: 'var(--surface2)' }}>
@@ -127,6 +128,7 @@ export default async function CompanyPage() {
             })}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   )

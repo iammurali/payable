@@ -125,6 +125,52 @@ async function getDashboardData() {
     },
   })
 
+  // Guided-workflow state: where the user is in statement → categorise →
+  // invoices → match → income-confirmation.
+  const [statementCount, needsCategoryCount, awaitingInvoice, creditReview] = await Promise.all([
+    prisma.bankStatement.count({ where: { orgId: org.id } }),
+    prisma.bankTransaction.count({
+      where: {
+        orgId: org.id,
+        direction: 'debit',
+        matchState: { in: ['unmatched', 'searching', 'suggested'] },
+        category: null,
+        OR: [{ payeeId: null }, { payee: { categoryConfirmed: false } }],
+      },
+    }),
+    prisma.bankTransaction.aggregate({
+      _count: true,
+      _sum: { amount: true },
+      where: {
+        orgId: org.id,
+        direction: 'debit',
+        matchState: { in: ['unmatched', 'searching', 'suggested'] },
+        OR: [
+          { category: 'vendor_payment' },
+          { AND: [{ category: null }, { payee: { categoryConfirmed: true, category: 'vendor_payment' } }] },
+        ],
+      },
+    }),
+    // Credit payees worth a decision — mirrors the Cash Flow review queue
+    // (small already-bucketed customer UPI payees are excluded).
+    prisma.$queryRaw<{ cnt: number }[]>`
+      SELECT COUNT(*)::int AS cnt FROM (
+        SELECT p.id
+        FROM bank_transaction t JOIN payee p ON p.id = t.payee_id
+        WHERE t.org_id = ${org.id} AND t.direction = 'credit' AND p.category_confirmed = false
+        GROUP BY p.id, p.upi_id, p.category
+        HAVING NOT (p.upi_id IS NOT NULL AND COALESCE(p.category, 'customer_receipt') = 'customer_receipt' AND SUM(t.amount) < 5000000)
+      ) x`,
+  ])
+  const guide = {
+    statementCount,
+    needsCategoryCount,
+    awaitingCount: awaitingInvoice._count,
+    awaitingAmount: Number(awaitingInvoice._sum?.amount ?? 0),
+    invoiceCount: invoices.length,
+    creditReviewCount: creditReview[0]?.cnt ?? 0,
+  }
+
   if (suggestedHighCount > 0) {
     attention.splice(pendingReviewCount, 0, {
       kind: 'match',
@@ -142,7 +188,106 @@ async function getDashboardData() {
     attention: attention.slice(0, 6),
     upcoming: upcoming.slice(0, 8),
     recentActivity,
+    guide,
   }
+}
+
+type Guide = {
+  statementCount: number
+  needsCategoryCount: number
+  awaitingCount: number
+  awaitingAmount: number
+  invoiceCount: number
+  creditReviewCount: number
+}
+
+// The AP workflow as a checklist: each step reflects live data, so it doubles
+// as onboarding for a new org and a "what's left" tracker for an active one.
+function GuidedWorkflow({ g }: { g: Guide }) {
+  const steps = [
+    {
+      title: 'Upload a bank statement',
+      done: g.statementCount > 0,
+      sub: g.statementCount > 0
+        ? `${g.statementCount} statement${g.statementCount !== 1 ? 's' : ''} imported — upload new months as they arrive`
+        : 'Import the XLSX/CSV from netbanking; duplicates are skipped automatically',
+      href: '/reconciliation', cta: 'Upload',
+    },
+    {
+      title: 'Categorise every payment',
+      done: g.statementCount > 0 && g.needsCategoryCount === 0,
+      sub: g.needsCategoryCount > 0
+        ? `${g.needsCategoryCount.toLocaleString('en-IN')} payments still need a category — use “Categorise in bulk” to clear them fast`
+        : 'Every payment has a category',
+      href: '/reconciliation', cta: 'Categorise',
+    },
+    {
+      title: 'Add vendor invoices',
+      done: g.invoiceCount > 0,
+      sub: g.awaitingCount > 0
+        ? `${g.awaitingCount.toLocaleString('en-IN')} vendor payments (${inr(g.awaitingAmount)}) are waiting for their invoices`
+        : 'Upload bills so payments can be matched into vendor ledgers',
+      href: '/upload', cta: 'Upload invoice',
+    },
+    {
+      title: 'Match payments to invoices',
+      done: g.invoiceCount > 0 && g.awaitingCount === 0,
+      sub: g.awaitingCount > 0
+        ? `${g.awaitingCount.toLocaleString('en-IN')} payments to move into vendor ledgers once their invoices exist`
+        : 'Vendor ledgers are up to date',
+      href: '/reconciliation', cta: 'Match',
+    },
+    {
+      title: 'Confirm where your income comes from',
+      done: g.creditReviewCount === 0,
+      sub: g.creditReviewCount > 0
+        ? `${g.creditReviewCount.toLocaleString('en-IN')} income sources to confirm — firms up revenue and profit`
+        : 'Income sources confirmed',
+      href: '/cashflow#review', cta: 'Confirm',
+    },
+  ]
+  const doneCount = steps.filter((s) => s.done).length
+
+  if (doneCount === steps.length) {
+    return (
+      <div style={{ marginBottom: 20, padding: '12px 18px', borderRadius: 10, background: '#e9f6ee', border: '1px solid #c3e6d0', fontSize: 12.5, color: '#2a7a48' }}>
+        Books are fully up to date — see <Link href="/cashflow" style={{ color: '#2a7a48', fontWeight: 700 }}>Cash Flow</Link> for profit and cash position.
+      </div>
+    )
+  }
+
+  return (
+    <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', marginBottom: 20, overflow: 'hidden' }}>
+      <div style={{ padding: '13px 20px', borderBottom: '1px solid var(--border3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Getting your books complete</span>
+        <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{doneCount} of {steps.length} done</span>
+      </div>
+      <div>
+        {steps.map((s, i) => (
+          <div key={s.title} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 20px', borderBottom: i < steps.length - 1 ? '1px solid var(--border3)' : 'none', opacity: s.done ? 0.62 : 1 }}>
+            <span style={{
+              width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 11, fontWeight: 700,
+              background: s.done ? '#e9f6ee' : 'var(--brand-tint)',
+              color: s.done ? '#2a7a48' : 'var(--brand)',
+            }}>
+              {s.done ? '✓' : i + 1}
+            </span>
+            <span style={{ flex: 1, minWidth: 200 }}>
+              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text)', textDecoration: s.done ? 'line-through' : 'none' }}>{s.title}</span>
+              <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1 }}>{s.sub}</span>
+            </span>
+            {!s.done && (
+              <Link href={s.href} style={{ padding: '5px 12px', borderRadius: 6, fontSize: 11.5, fontWeight: 600, background: 'var(--brand)', color: '#fff', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+                {s.cta}
+              </Link>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 const kindDot: Record<string, string> = {
@@ -162,7 +307,7 @@ export default async function DashboardPage() {
   const data = await getDashboardData()
   if (!data) redirect('/onboarding')
 
-  const { summary, attention, upcoming, recentActivity } = data
+  const { summary, attention, upcoming, recentActivity, guide } = data
 
   return (
     <div style={{ padding: '24px', maxWidth: 1100 }}>
@@ -172,6 +317,8 @@ export default async function DashboardPage() {
           {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
         </p>
       </div>
+
+      <GuidedWorkflow g={guide} />
 
       <div className="rg-summary" style={{ marginBottom: 20 }}>
         <div className="span-2" style={{ background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>

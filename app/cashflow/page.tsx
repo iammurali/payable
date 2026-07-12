@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
-import { inr } from '@/lib/money'
+import { inr, inrCompact } from '@/lib/money'
 import { labelFor, colorFor } from '@/lib/categories'
 import { CreditSourceReview, type ReviewPayee } from '@/components/cashflow/CreditSourceReview'
 
@@ -151,12 +151,16 @@ async function getCashflowData() {
     else if (r.role === 'internal') internalIn += Number(r.total)
   }
   let internalOut = 0
+  let withdrawnOut = 0
   let uncategorizedSpend = 0
   for (const r of debits) {
     if (r.category === 'internal_transfer') internalOut += Number(r.total)
+    // Profit withdrawals are the owner taking money out — not a business cost,
+    // so they stay out of spending (and out of profit) but show as their own line.
+    if (r.category === 'owner_withdrawal') withdrawnOut += Number(r.total)
     if (!r.confirmed) uncategorizedSpend += Number(r.total)
   }
-  const businessSpend = totalDebit - internalOut
+  const businessSpend = totalDebit - internalOut - withdrawnOut
   const realizedProfit = revenue - businessSpend
 
   const account = await prisma.companyBankAccount.findFirst({
@@ -224,6 +228,7 @@ async function getCashflowData() {
     realizedProfit,
     internalIn,
     internalOut,
+    withdrawnOut,
     uncategorizedSpend,
     cashInBank,
     cashAsOf,
@@ -275,7 +280,7 @@ export default async function CashflowPage() {
 
   const {
     months, monthTotals, totalDebit, revenue, businessSpend, realizedProfit,
-    internalIn, internalOut, uncategorizedSpend, cashInBank, cashAsOf,
+    internalIn, internalOut, withdrawnOut, uncategorizedSpend, cashInBank, cashAsOf,
     spendRows, inflow, gatewayPayees, unconfirmedCreditPayees, unidentifiedCredits, debitReview,
   } = data
   const maxFlow = Math.max(...monthTotals.map((m) => Math.max(m.credit, m.debit)), 1)
@@ -298,6 +303,7 @@ export default async function CashflowPage() {
           { label: 'Revenue received', value: inr(revenue), color: '#2a7a48', sub: 'all money in, minus own-account transfers & refunds' },
           { label: 'Business spending', value: inr(businessSpend), color: 'var(--text)', sub: 'all money out, minus own-account transfers' },
           { label: 'Realized profit', value: (profitPositive ? '+' : '−') + inr(Math.abs(realizedProfit)), color: profitPositive ? '#2a7a48' : 'var(--danger-text)', sub: 'revenue received − business spending', strong: true },
+          { label: 'Profit withdrawn', value: inr(withdrawnOut), color: '#6b4bc4', sub: withdrawnOut > 0 ? 'money the owner took out — not a business cost' : 'categorise owner drawings as “Profit withdrawal” to track this' },
           { label: cashInBank != null ? 'Cash in bank now' : 'Cash in bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `balance as of ${cashAsOf}` : 'no balance recorded', strong: true },
         ].map((c) => (
           <div key={c.label} style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: c.strong ? '1px solid var(--border)' : '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
@@ -311,6 +317,7 @@ export default async function CashflowPage() {
         <strong style={{ color: 'var(--text-mid)', fontWeight: 600 }}>How this is worked out — cash basis.</strong>{' '}
         Realized profit counts money that actually arrived and left the bank this period. Transfers between your own
         accounts ({internalNet >= 0 ? '+' : '−'}{inr(Math.abs(internalNet))} net) are excluded from both sides.
+        {withdrawnOut > 0 && <> Profit withdrawals ({inr(withdrawnOut)}) are also excluded from spending — they are the owner taking profit out, not a business cost.</>}
         {uncategorizedSpend > 0 && (
           <> It is <strong style={{ color: '#9a6212', fontWeight: 600 }}>provisional</strong>: {inr(uncategorizedSpend)} of spend ({uncatPct < 1 ? 'under 1' : uncatPct}%) is still on a suggested
           category — confirm it in <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link> to firm up the figure.</>
@@ -320,16 +327,29 @@ export default async function CashflowPage() {
 
       {/* Monthly in/out chart */}
       <Card title={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Monthly inflow vs outflow</span>}>
+        <div className="chart-scroll">
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, padding: '20px 24px 10px', height: 170 }}>
           {monthTotals.map((m) => (
             <div key={m.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, height: '100%' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, flex: 1, width: '100%', justifyContent: 'center' }}>
-                <div title={`Credits ${inr(m.credit)}`} style={{ width: 26, borderRadius: '4px 4px 0 0', background: '#2a7a48', opacity: 0.85, height: `${Math.max(3, (m.credit / maxFlow) * 100)}%` }} />
-                <div title={`Spend ${inr(m.debit)}`} style={{ width: 26, borderRadius: '4px 4px 0 0', background: '#2a5fd0', opacity: 0.85, height: `${Math.max(3, (m.debit / maxFlow) * 100)}%` }} />
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flex: 1, width: '100%', justifyContent: 'center', height: '100%' }}>
+                {[
+                  { value: m.credit, color: '#2a7a48', name: 'Credits' },
+                  { value: m.debit, color: '#2a5fd0', name: 'Spend' },
+                ].map((bar) => (
+                  <div key={bar.name} title={`${bar.name} ${inr(bar.value)}`}
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 3 }}>
+                    <span style={{ fontSize: 10, fontWeight: 600, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
+                      {inrCompact(bar.value)}
+                    </span>
+                    {/* Label height is carved out of the column so the tallest bar + label still fit. */}
+                    <div style={{ width: 26, borderRadius: '4px 4px 0 0', background: bar.color, opacity: 0.85, minHeight: 3, height: `calc((100% - 18px) * ${bar.value / maxFlow})` }} />
+                  </div>
+                ))}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>{monthLabel(m.month)}</div>
             </div>
           ))}
+        </div>
         </div>
         <div style={{ display: 'flex', gap: 16, padding: '0 24px 14px', fontSize: 11.5, color: 'var(--text-muted)' }}>
           <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a7a48', marginRight: 5 }} />Credits in</span>

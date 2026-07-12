@@ -356,7 +356,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               AR
             </div>
-            <div style={{ lineHeight: 1.3 }}>
+            <div className="user-meta" style={{ lineHeight: 1.3 }}>
               <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text)' }}>Asha Rao</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Finance Ops</div>
             </div>

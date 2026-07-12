@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 
 type Fields = {
@@ -19,28 +20,28 @@ const today = new Date().toISOString().split('T')[0]
 
 export function OnboardingForm() {
   const router = useRouter()
-  const [f, setF] = useState<Fields>({
-    orgName: '', userName: '', userEmail: '', bankName: '', accountLabel: 'Current Account',
-    last4: '', ifsc: '', openingBalance: '', balanceAsOf: today,
-  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  function set<K extends keyof Fields>(k: K, v: string) {
-    setF((prev) => ({ ...prev, [k]: v }))
-  }
+  const { register, handleSubmit, setFocus } = useForm<Fields>({
+    defaultValues: {
+      orgName: '', userName: '', userEmail: '', bankName: '', accountLabel: 'Current Account',
+      last4: '', ifsc: '', openingBalance: '', balanceAsOf: today,
+    }
+  })
 
-  async function submit() {
+  useEffect(() => { try { setFocus('orgName') } catch {} }, [setFocus])
+
+  async function onSubmit(data: Fields) {
     setSaving(true)
     setError(null)
     try {
       const res = await fetch('/api/onboarding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(f),
+        body: JSON.stringify(data),
       })
       if (!res.ok) throw new Error((await res.json()).error ?? 'Setup failed')
-      // Land on reconciliation so the next step (upload a statement) is right there.
       router.push('/reconciliation')
       router.refresh()
     } catch (e) {
@@ -80,18 +81,18 @@ export function OnboardingForm() {
           <Section title="Your company">
             <div style={{ gridColumn: '1 / -1' }}>
               <label style={label}>Company name</label>
-              <input style={input} value={f.orgName} onChange={(e) => set('orgName', e.target.value)} placeholder="e.g. Meridian Corp" autoFocus />
+              <input style={input} {...register('orgName')} placeholder="e.g. Meridian Corp" />
             </div>
           </Section>
 
           <Section title="You">
             <div>
               <label style={label}>Your name</label>
-              <input style={input} value={f.userName} onChange={(e) => set('userName', e.target.value)} placeholder="e.g. Asha Rao" />
+              <input style={input} {...register('userName')} placeholder="e.g. Asha Rao" />
             </div>
             <div>
               <label style={label}>Your email</label>
-              <input style={input} type="email" value={f.userEmail} onChange={(e) => set('userEmail', e.target.value)} placeholder="you@company.in" />
+              <input style={input} type="email" {...register('userEmail')} placeholder="you@company.in" />
               <div style={hint}>Shown as who recorded each action.</div>
             </div>
           </Section>
@@ -99,31 +100,31 @@ export function OnboardingForm() {
           <Section title="Company bank account">
             <div>
               <label style={label}>Bank name</label>
-              <input style={input} value={f.bankName} onChange={(e) => set('bankName', e.target.value)} placeholder="e.g. Indian Bank" />
+              <input style={input} {...register('bankName')} placeholder="e.g. Indian Bank" />
             </div>
             <div>
               <label style={label}>Account label <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
-              <input style={input} value={f.accountLabel} onChange={(e) => set('accountLabel', e.target.value)} placeholder="Current Account" />
+              <input style={input} {...register('accountLabel')} placeholder="Current Account" />
             </div>
             <div>
               <label style={label}>Account last 4 digits</label>
-              <input style={input} value={f.last4} onChange={(e) => set('last4', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0011" inputMode="numeric" />
+              <input style={input} {...register('last4')} onChange={(e) => { const v = e.currentTarget.value.replace(/\D/g, '').slice(0, 4); e.currentTarget.value = v }} placeholder="0011" inputMode="numeric" />
             </div>
             <div>
               <label style={label}>IFSC <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
-              <input style={input} value={f.ifsc} onChange={(e) => set('ifsc', e.target.value.toUpperCase())} placeholder="IDIB000X123" />
+              <input style={input} {...register('ifsc')} onChange={(e) => { e.currentTarget.value = e.currentTarget.value.toUpperCase() }} placeholder="IDIB000X123" />
             </div>
           </Section>
 
           <Section title="Opening balance (optional)">
             <div>
               <label style={label}>Current balance (₹)</label>
-              <input style={input} value={f.openingBalance} onChange={(e) => set('openingBalance', e.target.value.replace(/[^\d.]/g, ''))} placeholder="1222988" inputMode="decimal" />
+              <input style={input} {...register('openingBalance')} onChange={(e) => { const v = e.currentTarget.value.replace(/[^\d.]/g, ''); e.currentTarget.value = v }} placeholder="1222988" inputMode="decimal" />
               <div style={hint}>Powers the “Cash in bank” and realized-profit figures.</div>
             </div>
             <div>
               <label style={label}>As of date</label>
-              <input style={input} type="date" value={f.balanceAsOf} onChange={(e) => set('balanceAsOf', e.target.value)} max={today} />
+              <input style={input} type="date" {...register('balanceAsOf')} max={today} />
             </div>
           </Section>
 
@@ -133,7 +134,7 @@ export function OnboardingForm() {
             </div>
           )}
 
-          <button onClick={submit} disabled={saving}
+          <button onClick={handleSubmit(onSubmit)} disabled={saving}
             style={{ width: '100%', padding: '11px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 8, cursor: saving ? 'wait' : 'pointer', fontWeight: 600, fontSize: 13.5 }}>
             {saving ? 'Setting up…' : 'Create workspace & continue'}
           </button>

@@ -10,12 +10,16 @@ import * as XLSX from 'xlsx'
 
 type RawRow = { date: Date; description: string; debitAmt: number; creditAmt: number }
 
+// Account details printed above the transaction table — used to verify the
+// statement belongs to the company account before anything is imported.
+type StatementMeta = { accountNumber: string | null; ifsc: string | null; bankName: string | null; holderName: string | null }
+
 function excelSerialToDate(serial: number): Date {
   const d = XLSX.SSF.parse_date_code(serial)
   return new Date(Date.UTC(d.y, d.m - 1, d.d))
 }
 
-function parseXlsx(buffer: ArrayBuffer): RawRow[] {
+function parseXlsx(buffer: ArrayBuffer): { rows: RawRow[]; meta: StatementMeta } {
   const wb = XLSX.read(buffer, { type: 'array' })
   const ws = wb.Sheets[wb.SheetNames[0]]
   const raw = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1, raw: true })
@@ -29,6 +33,24 @@ function parseXlsx(buffer: ArrayBuffer): RawRow[] {
     }
   }
   if (headerIdx === -1) throw new Error('Header row not found in XLSX')
+
+  // The preamble rows hold label/value pairs in adjacent cells
+  // (e.g. "Account Number" | "7780160011").
+  const meta: StatementMeta = { accountNumber: null, ifsc: null, bankName: null, holderName: null }
+  const metaLabels: Record<string, keyof StatementMeta> = {
+    'account number': 'accountNumber',
+    'ifsc code': 'ifsc',
+    'bank name': 'bankName',
+    'a/c holder name': 'holderName',
+  }
+  for (let i = 0; i < headerIdx; i++) {
+    const row = raw[i]
+    if (!row) continue
+    for (let j = 0; j < row.length - 1; j++) {
+      const field = metaLabels[String(row[j] ?? '').trim().toLowerCase()]
+      if (field && row[j + 1] != null && meta[field] === null) meta[field] = String(row[j + 1]).trim()
+    }
+  }
 
   const rows: RawRow[] = []
   for (let i = headerIdx + 1; i < raw.length; i++) {
@@ -49,7 +71,7 @@ function parseXlsx(buffer: ArrayBuffer): RawRow[] {
 
     rows.push({ date, description: String(row[1] ?? '').trim(), debitAmt, creditAmt })
   }
-  return rows
+  return { rows, meta }
 }
 
 function parseCsv(text: string): RawRow[] {
@@ -87,9 +109,12 @@ export async function POST(req: NextRequest) {
 
     const name = file.name.toLowerCase()
     let rows: RawRow[]
+    let meta: StatementMeta | null = null
     try {
       if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
-        rows = parseXlsx(await file.arrayBuffer())
+        const parsed = parseXlsx(await file.arrayBuffer())
+        rows = parsed.rows
+        meta = parsed.meta
       } else {
         rows = parseCsv(await file.text())
       }
@@ -102,6 +127,27 @@ export async function POST(req: NextRequest) {
     const companyAcct = await prisma.companyBankAccount.findFirst({ where: { orgId: org.id } })
     if (!companyAcct) return NextResponse.json({ error: 'No company account' }, { status: 404 })
 
+    // Reject a statement that belongs to a different account than the one on
+    // file — an easy mistake when downloading from netbanking. Only enforceable
+    // when the file carries account details (CSV exports usually don't).
+    const stmtAcctDigits = meta?.accountNumber?.replace(/\D/g, '') || null
+    const acctMismatch = stmtAcctDigits && companyAcct.last4 && !stmtAcctDigits.endsWith(companyAcct.last4)
+    const ifscMismatch =
+      meta?.ifsc && companyAcct.ifsc && meta.ifsc.toUpperCase() !== companyAcct.ifsc.trim().toUpperCase()
+    if (acctMismatch || ifscMismatch) {
+      const found = [
+        meta?.bankName,
+        stmtAcctDigits ? `account ending ${stmtAcctDigits.slice(-4)}` : null,
+        meta?.ifsc ? `IFSC ${meta.ifsc}` : null,
+      ].filter(Boolean).join(', ')
+      return NextResponse.json(
+        {
+          error: `This statement is for a different bank account (${found}). Your company account is ${companyAcct.bankName} ending ${companyAcct.last4}${companyAcct.ifsc ? `, IFSC ${companyAcct.ifsc}` : ''}. Nothing was imported.`,
+        },
+        { status: 400 }
+      )
+    }
+
     // Build period label from actual transaction date range
     const dates = rows.map((r) => r.date).filter((d) => !isNaN(d.getTime()))
     const minDate = new Date(Math.min(...dates.map((d) => d.getTime())))
@@ -111,6 +157,40 @@ export async function POST(req: NextRequest) {
       (minDate.getMonth() !== maxDate.getMonth()
         ? ' – ' + maxDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
         : '')
+
+    // Re-uploading an overlapping period must not double-import. A row is a
+    // duplicate when an identical line (date + direction + amount + narration)
+    // already exists — counted as a multiset, so two genuinely identical
+    // payments inside ONE file (same payee, same day, same amount) still import.
+    const existing = await prisma.bankTransaction.findMany({
+      where: { orgId: org.id, txnDate: { gte: minDate, lte: maxDate } },
+      select: { txnDate: true, description: true, amount: true, direction: true },
+    })
+    const lineKey = (date: Date, direction: string, amount: bigint | number, description: string) =>
+      `${date.toISOString().slice(0, 10)}|${direction}|${amount}|${description}`
+    const existingCount = new Map<string, number>()
+    for (const t of existing) {
+      const k = lineKey(t.txnDate, t.direction, t.amount, t.description)
+      existingCount.set(k, (existingCount.get(k) ?? 0) + 1)
+    }
+    const seenCount = new Map<string, number>()
+    const newRows: RawRow[] = []
+    let skipped = 0
+    for (const row of rows) {
+      const direction = row.creditAmt > 0 ? 'credit' : 'debit'
+      const amount = direction === 'credit' ? row.creditAmt : row.debitAmt
+      const k = lineKey(row.date, direction, amount, row.description)
+      const seen = (seenCount.get(k) ?? 0) + 1
+      seenCount.set(k, seen)
+      if (seen <= (existingCount.get(k) ?? 0)) skipped++
+      else newRows.push(row)
+    }
+    if (newRows.length === 0) {
+      return NextResponse.json(
+        { error: `All ${rows.length} transactions in this file (${periodLabel}) were already imported — nothing new to add.` },
+        { status: 409 }
+      )
+    }
 
     const statement = await prisma.bankStatement.create({
       data: {
@@ -148,7 +228,7 @@ export async function POST(req: NextRequest) {
       (await prisma.payee.findMany({ where: { orgId: org.id } })).map((p) => [p.key, p])
     )
 
-    for (const row of rows) {
+    for (const row of newRows) {
       const direction = row.creditAmt > 0 ? 'credit' : 'debit'
       const amount = direction === 'credit' ? row.creditAmt : row.debitAmt
       const parsed = parseDescription(row.description)
@@ -231,7 +311,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.redirect(new URL('/reconciliation', req.url))
+    return NextResponse.json({ success: true, imported: newRows.length, skipped, periodLabel })
   } catch (e) {
     console.error(e)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

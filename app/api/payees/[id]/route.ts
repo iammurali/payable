@@ -35,6 +35,23 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         },
       })
 
+      // Bulk-categorise stamps a per-txn category on pending debits, and the
+      // per-txn value outranks the payee rule — without re-stamping here, a rule
+      // update would never take effect on those transactions. Only pending txns
+      // that follow the old rule (or have no override) are touched; a deliberate
+      // one-off override that differs from the rule survives.
+      if (category !== undefined) {
+        await tx.bankTransaction.updateMany({
+          where: {
+            orgId: org.id,
+            payeeId: id,
+            matchState: { in: ['unmatched', 'searching', 'suggested'] },
+            OR: [{ category: null }, ...(payee.category ? [{ category: payee.category }] : [])],
+          },
+          data: { category },
+        })
+      }
+
       const parts: string[] = []
       if (category !== undefined) parts.push(`categorised as ${labelFor(category)}`)
       if (vendorId !== undefined) parts.push(vendorId ? 'linked to vendor' : 'unlinked from vendor')
