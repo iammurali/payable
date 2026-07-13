@@ -72,7 +72,9 @@ export async function POST(req: NextRequest) {
         results.push({ id: ex.id, status: 'awaiting_review', vendorName: fields.vendorName })
       } catch (err) {
         console.error(`[process] failed for ${ex.id}`, err)
-        results.push({ id: ex.id, error: 'Gemini extraction failed' })
+        // Mark failed so the reviewer can fall back to manual entry.
+        await prisma.invoiceExtraction.update({ where: { id: ex.id }, data: { status: 'failed' } })
+        results.push({ id: ex.id, error: 'AI could not read this bill — enter the details manually' })
       }
     }
 

@@ -30,8 +30,9 @@ type Extraction = {
   invoiceId: string | null
 }
 
+type Vendor = { id: string; name: string }
+
 type FieldState = {
-  vendorName: string
   invoiceNumber: string
   invoiceDate: string
   dueDate: string
@@ -48,12 +49,20 @@ const inputStyle: React.CSSProperties = {
   borderRadius: 7, fontSize: 13, color: 'var(--text)', background: 'var(--surface2)', outline: 'none',
 }
 
+const emptyFields: FieldState = {
+  invoiceNumber: '', invoiceDate: '', dueDate: '', subtotal: '', tax: '', total: '',
+}
+
 export default function ExtractionReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
 
   const [extraction, setExtraction] = useState<Extraction | null>(null)
-  const [fields, setFields] = useState<FieldState | null>(null)
+  const [fields, setFields] = useState<FieldState>(emptyFields)
+  const [vendors, setVendors] = useState<Vendor[]>([])
+  const [vendorMode, setVendorMode] = useState<'existing' | 'new'>('new')
+  const [selectedVendorId, setSelectedVendorId] = useState('')
+  const [newVendorName, setNewVendorName] = useState('')
   const [addBankAccount, setAddBankAccount] = useState(false)
   const [loading, setLoading] = useState(true)
   const [confirming, setConfirming] = useState(false)
@@ -62,23 +71,34 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
   const [done, setDone] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch(`/api/extractions/${id}`)
-      .then(r => r.json())
-      .then(data => {
+    Promise.all([
+      fetch(`/api/extractions/${id}`).then(r => r.json()),
+      fetch('/api/vendors').then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] })),
+    ])
+      .then(([data, vData]) => {
         const ex: Extraction = data.extraction
         setExtraction(ex)
+        setVendors((vData.items ?? []).map((v: { id: string; name: string }) => ({ id: v.id, name: v.name })))
+
         const raw = ex.raw
-        if (raw) {
-          setFields({
-            vendorName: raw.vendorName ?? '',
-            invoiceNumber: raw.invoiceNumber ?? '',
-            invoiceDate: raw.invoiceDate ?? '',
-            dueDate: raw.dueDate ?? '',
-            subtotal: raw.subtotal != null ? String(raw.subtotal / 100) : '',
-            tax: raw.tax != null ? String(raw.tax / 100) : '',
-            total: raw.total != null ? String(raw.total / 100) : '',
-          })
-          setAddBankAccount(raw.detectedBankAccount?.isNew ?? false)
+        setFields({
+          invoiceNumber: raw?.invoiceNumber ?? '',
+          invoiceDate: raw?.invoiceDate ?? '',
+          dueDate: raw?.dueDate ?? '',
+          subtotal: raw?.subtotal != null ? String(raw.subtotal / 100) : '',
+          tax: raw?.tax != null ? String(raw.tax / 100) : '',
+          total: raw?.total != null ? String(raw.total / 100) : '',
+        })
+        setAddBankAccount(raw?.detectedBankAccount?.isNew ?? false)
+
+        // Default the vendor picker: auto-matched vendor if any, else offer to
+        // create one from the extracted (suggested) name.
+        if (ex.matchedVendor) {
+          setVendorMode('existing')
+          setSelectedVendorId(ex.matchedVendor.id)
+        } else {
+          setVendorMode('new')
+          setNewVendorName(raw?.vendorName ?? '')
         }
         setLoading(false)
       })
@@ -86,7 +106,7 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
   }, [id])
 
   async function handleConfirm() {
-    if (!extraction || !fields) return
+    if (!extraction) return
     setConfirming(true)
     setError(null)
     try {
@@ -94,8 +114,9 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          vendorId: vendorMode === 'existing' ? selectedVendorId : undefined,
+          newVendorName: vendorMode === 'new' ? newVendorName : undefined,
           fields: {
-            vendorName: fields.vendorName,
             invoiceNumber: fields.invoiceNumber,
             invoiceDate: fields.invoiceDate,
             dueDate: fields.dueDate,
@@ -109,12 +130,14 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
       const data = await res.json()
       if (!res.ok) {
         if (res.status === 409) {
-          // Try to find the duplicate invoice to link to it
           setError(data.error ?? 'Duplicate invoice')
-          const dup = await fetch(`/api/invoices?vendorId=${extraction?.matchedVendor?.id}&number=${encodeURIComponent(fields?.invoiceNumber ?? '')}`)
-          if (dup.ok) {
-            const dupData = await dup.json()
-            if (dupData.invoices?.[0]?.id) setDuplicateInvoiceId(dupData.invoices[0].id)
+          const vid = vendorMode === 'existing' ? selectedVendorId : extraction?.matchedVendor?.id
+          if (vid) {
+            const dup = await fetch(`/api/invoices?vendorId=${vid}&number=${encodeURIComponent(fields.invoiceNumber)}`)
+            if (dup.ok) {
+              const dupData = await dup.json()
+              if (dupData.invoices?.[0]?.id) setDuplicateInvoiceId(dupData.invoices[0].id)
+            }
           }
         } else {
           setError(data.error ?? 'Failed to confirm')
@@ -152,6 +175,9 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
 
   const raw = extraction.raw
   const isReadonly = extraction.status === 'confirmed'
+  const notExtracted = extraction.status === 'pending_ai'
+  const failed = extraction.status === 'failed'
+  const manual = !raw && !isReadonly
 
   return (
     <div style={{ padding: '24px', maxWidth: 960 }}>
@@ -164,9 +190,11 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
         )}
       </div>
 
-      {extraction.status === 'pending_ai' && (
-        <div style={{ marginBottom: 18, padding: '12px 16px', background: 'var(--ext-pending-bg)', border: '1px solid var(--warning-border)', borderRadius: 9, fontSize: 13, color: 'var(--ext-pending-color)' }}>
-          This bill hasn&apos;t been processed yet. Go back to the <Link href="/extractions" style={{ color: 'var(--ext-pending-color)', fontWeight: 600 }}>queue</Link> and select it to extract with AI first.
+      {(failed || notExtracted) && !isReadonly && (
+        <div style={{ marginBottom: 18, padding: '12px 16px', background: failed ? 'var(--danger-bg)' : 'var(--ext-pending-bg)', border: `1px solid ${failed ? 'var(--danger-border)' : 'var(--warning-border)'}`, borderRadius: 9, fontSize: 13, color: failed ? 'var(--danger-text)' : 'var(--ext-pending-color)' }}>
+          {failed
+            ? <>AI couldn&apos;t read this bill. Enter the details manually below, or <Link href="/extractions" style={{ color: 'var(--danger-text)', fontWeight: 600 }}>go back</Link> and retry the AI.</>
+            : <>Not extracted with AI yet. You can <Link href="/extractions" style={{ color: 'var(--ext-pending-color)', fontWeight: 600 }}>extract with AI</Link> from the queue, or fill in the details manually below.</>}
         </div>
       )}
 
@@ -175,33 +203,80 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', padding: '20px 22px' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 14 }}>
-              {isReadonly ? 'Extracted fields' : 'Review and edit extracted fields'}
+              {isReadonly ? 'Invoice details' : manual ? 'Enter invoice details' : 'Review and edit extracted fields'}
             </div>
+
+            {/* Vendor picker */}
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>Vendor</label>
+              {isReadonly ? (
+                <input readOnly value={extraction.matchedVendor?.name ?? ''} style={{ ...inputStyle, background: 'var(--chip-unpaid-bg)', color: 'var(--text-muted)' }} />
+              ) : (
+                <>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                    <button onClick={() => setVendorMode('existing')}
+                      style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: 600, borderRadius: 7, cursor: 'pointer',
+                        border: `1px solid ${vendorMode === 'existing' ? 'var(--brand)' : 'var(--border)'}`,
+                        background: vendorMode === 'existing' ? 'var(--brand-tint)' : 'var(--surface2)',
+                        color: vendorMode === 'existing' ? 'var(--brand)' : 'var(--text-mid)' }}>
+                      Existing vendor
+                    </button>
+                    <button onClick={() => setVendorMode('new')}
+                      style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: 600, borderRadius: 7, cursor: 'pointer',
+                        border: `1px solid ${vendorMode === 'new' ? 'var(--brand)' : 'var(--border)'}`,
+                        background: vendorMode === 'new' ? 'var(--brand-tint)' : 'var(--surface2)',
+                        color: vendorMode === 'new' ? 'var(--brand)' : 'var(--text-mid)' }}>
+                      New vendor
+                    </button>
+                  </div>
+                  {vendorMode === 'existing' ? (
+                    <select value={selectedVendorId} onChange={e => setSelectedVendorId(e.target.value)} style={inputStyle}>
+                      <option value="">Select a vendor…</option>
+                      {vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                  ) : (
+                    <input value={newVendorName} onChange={e => setNewVendorName(e.target.value)} placeholder="Vendor name" style={inputStyle} />
+                  )}
+                  {vendorMode === 'new' && raw?.vendorName && newVendorName === raw.vendorName && (
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                      Suggested from the bill. {vendors.some(v => v.name.toLowerCase() === raw.vendorName!.toLowerCase())
+                        ? <>A vendor with this name already exists — <button onClick={() => { const m = vendors.find(v => v.name.toLowerCase() === raw.vendorName!.toLowerCase()); if (m) { setVendorMode('existing'); setSelectedVendorId(m.id) } }} style={{ background: 'none', border: 'none', color: 'var(--brand)', cursor: 'pointer', fontWeight: 600, padding: 0, fontSize: 11 }}>use it instead</button>.</>
+                        : 'It will be created.'}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {fields && ([
-                { label: 'Vendor', key: 'vendorName', type: 'text' },
-                { label: 'GSTIN', key: '_gstin', type: 'text', readonly: true, value: raw?.gstin ?? '—' },
+              {raw?.gstin && (
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', width: 88, flexShrink: 0 }}>GSTIN</label>
+                  <input readOnly value={raw.gstin} style={{ ...inputStyle, background: 'var(--chip-unpaid-bg)', color: 'var(--text-muted)' }} />
+                </div>
+              )}
+              {([
                 { label: 'Invoice #', key: 'invoiceNumber', type: 'text' },
                 { label: 'Invoice Date', key: 'invoiceDate', type: 'date' },
                 { label: 'Due Date', key: 'dueDate', type: 'date', lowConf: raw?.flags?.lowConfidenceDueDate },
                 { label: 'Subtotal (₹)', key: 'subtotal', type: 'number' },
                 { label: 'Tax (₹)', key: 'tax', type: 'number', lowConf: raw?.flags?.lowConfidenceTax },
                 { label: 'Total (₹)', key: 'total', type: 'number' },
-              ] as Array<{ label: string; key: string; type: string; lowConf?: boolean; readonly?: boolean; value?: string }>).map(f => (
+              ] as Array<{ label: string; key: keyof FieldState; type: string; lowConf?: boolean }>).map(f => (
                 <div key={f.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', width: 88, flexShrink: 0 }}>{f.label}</label>
                   <div style={{ flex: 1, position: 'relative' }}>
                     <input
                       type={f.type}
-                      readOnly={f.readonly || isReadonly}
-                      value={f.readonly ? (f.value ?? '') : (fields[f.key as keyof FieldState] ?? '')}
-                      onChange={(!f.readonly && !isReadonly) ? (e) => setFields({ ...fields, [f.key]: e.target.value }) : undefined}
+                      readOnly={isReadonly}
+                      value={fields[f.key] ?? ''}
+                      onChange={!isReadonly ? (e) => setFields({ ...fields, [f.key]: e.target.value }) : undefined}
                       style={{
                         ...inputStyle,
                         borderColor: f.lowConf ? 'var(--warning-text)' : undefined,
-                        background: f.lowConf ? 'var(--warning-bg2)' : (f.readonly || isReadonly) ? 'var(--chip-unpaid-bg)' : 'var(--surface2)',
+                        background: f.lowConf ? 'var(--warning-bg2)' : isReadonly ? 'var(--chip-unpaid-bg)' : 'var(--surface2)',
                         fontFamily: f.type === 'number' ? "'JetBrains Mono', monospace" : 'inherit',
-                        color: (f.readonly || isReadonly) ? 'var(--text-muted)' : 'var(--text)',
+                        color: isReadonly ? 'var(--text-muted)' : 'var(--text)',
                         paddingRight: f.lowConf ? 80 : undefined,
                       }}
                     />
@@ -252,26 +327,12 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
             </div>
           )}
 
-          {raw && !isReadonly && (
-            <div style={{ padding: '12px 16px', background: extraction.matchedVendor ? 'var(--success-bg)' : 'var(--purple-bg)', border: `1px solid ${extraction.matchedVendor ? 'var(--success-text)' : 'var(--purple-text)'}`, borderRadius: 10 }}>
-              <div style={{ fontSize: 12.5, color: extraction.matchedVendor ? 'var(--success-text)' : 'var(--purple-text)' }}>
-                {extraction.matchedVendor
-                  ? <>Matched vendor: <strong>{extraction.matchedVendor.name}</strong></>
-                  : <><strong>New vendor:</strong> &ldquo;{raw.vendorName}&rdquo; will be created.</>
-                }
-              </div>
-            </div>
-          )}
-
           {error && (
             <div style={{ padding: '12px 14px', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: 8 }}>
               <div style={{ fontSize: 12.5, color: 'var(--danger-text)', marginBottom: duplicateInvoiceId ? 10 : 0 }}>{error}</div>
               {duplicateInvoiceId && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Link
-                    href={`/invoices/${duplicateInvoiceId}`}
-                    style={{ fontSize: 12.5, color: 'var(--danger-text)', fontWeight: 600, textDecoration: 'underline' }}
-                  >
+                  <Link href={`/invoices/${duplicateInvoiceId}`} style={{ fontSize: 12.5, color: 'var(--danger-text)', fontWeight: 600, textDecoration: 'underline' }}>
                     View existing invoice →
                   </Link>
                   <span style={{ color: 'var(--danger-border)' }}>·</span>
@@ -290,13 +351,10 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
             </div>
           )}
 
-          {!isReadonly && raw && (
+          {!isReadonly && (
             <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                onClick={handleConfirm}
-                disabled={confirming}
-                style={{ padding: '8px 20px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
-              >
+              <button onClick={handleConfirm} disabled={confirming}
+                style={{ padding: '8px 20px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
                 {confirming ? 'Saving…' : 'Confirm & create invoice'}
               </button>
               <Link href="/extractions" style={{ padding: '8px 16px', border: '1px solid var(--border)', borderRadius: 7, textDecoration: 'none', color: 'var(--text-mid)', fontSize: 13, display: 'flex', alignItems: 'center' }}>

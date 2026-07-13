@@ -17,6 +17,7 @@ type Extraction = {
 const STATUS = {
   pending_ai:      { label: 'Pending AI',      color: 'var(--ext-pending-color)',   bg: 'var(--ext-pending-bg)',   dot: 'var(--ext-pending-dot)' },
   awaiting_review: { label: 'Ready to review', color: 'var(--ext-review-color)',    bg: 'var(--ext-review-bg)',    dot: 'var(--ext-review-dot)' },
+  failed:          { label: 'AI failed',        color: 'var(--danger-text)',         bg: 'var(--danger-bg)',        dot: 'var(--danger-text)' },
   confirmed:       { label: 'Confirmed',        color: 'var(--ext-confirmed-color)', bg: 'var(--ext-confirmed-bg)', dot: 'var(--ext-confirmed-dot)' },
 }
 
@@ -225,7 +226,7 @@ export default function ExtractionsPage() {
                     </a>
                   )}
 
-                  {ex.status === 'pending_ai' && (
+                  {(ex.status === 'pending_ai' || ex.status === 'failed') && (
                     <button
                       onClick={() => processIds([ex.id])}
                       disabled={isProcessing || processingIds.size > 0}
@@ -242,8 +243,17 @@ export default function ExtractionsPage() {
                           <span style={{ display: 'inline-block', width: 10, height: 10, border: '1.5px solid var(--brand-border)', borderTopColor: 'var(--ext-review-color)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                           Extracting…
                         </>
-                      ) : 'Extract with AI'}
+                      ) : ex.status === 'failed' ? 'Retry AI' : 'Extract with AI'}
                     </button>
+                  )}
+
+                  {(ex.status === 'pending_ai' || ex.status === 'failed') && (
+                    <Link
+                      href={`/extractions/${ex.id}`}
+                      style={{ padding: '5px 12px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, textDecoration: 'none', fontWeight: 600, fontSize: 12.5 }}
+                    >
+                      Enter manually
+                    </Link>
                   )}
 
                   {ex.status === 'awaiting_review' && (
