@@ -1,9 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { readFile } from 'fs/promises'
+import path from 'path'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
-import { extractFromPdfText } from '@/lib/gemini'
+import { extractFromPdfText, imageToText } from '@/lib/gemini'
 
 export const dynamic = 'force-dynamic'
+
+const IMAGE_MIME: Record<string, 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'> = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+}
+
+// Reads text for an extraction that has none yet. Images are converted to text
+// here (deferred from upload) so a busy AI service never blocks the upload.
+async function ensureText(ex: { rawText: string | null; fileType: string | null; fileUrl: string | null }): Promise<string | null> {
+  if (ex.rawText) return ex.rawText
+  if (ex.fileType === 'image' && ex.fileUrl) {
+    const mime = IMAGE_MIME[path.extname(ex.fileUrl).toLowerCase()]
+    if (!mime) return null
+    const buffer = await readFile(path.join(process.cwd(), 'public', ex.fileUrl))
+    return imageToText(buffer, mime)
+  }
+  return null
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,13 +52,20 @@ export async function POST(req: NextRequest) {
         results.push({ id: ex.id, error: 'Already confirmed' })
         continue
       }
-      if (!ex.rawText) {
-        results.push({ id: ex.id, error: 'No text stored — re-upload this bill' })
-        continue
-      }
 
       try {
-        const extraction = await extractFromPdfText(ex.rawText)
+        const text = await ensureText(ex)
+        if (!text) {
+          await prisma.invoiceExtraction.update({ where: { id: ex.id }, data: { status: 'failed' } })
+          results.push({ id: ex.id, error: 'No readable text — enter the details manually' })
+          continue
+        }
+        // Persist image-derived text so re-runs and manual review can reuse it.
+        if (!ex.rawText) {
+          await prisma.invoiceExtraction.update({ where: { id: ex.id }, data: { rawText: text } })
+        }
+
+        const extraction = await extractFromPdfText(text)
         const { fields, flags } = extraction
 
         const matchedVendor = fields.vendorName

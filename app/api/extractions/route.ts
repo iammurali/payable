@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
 import { saveUploadedFile } from '@/lib/storage'
-import { imageToText } from '@/lib/gemini'
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const PDF_TYPE = 'application/pdf'
@@ -38,19 +37,20 @@ export async function POST(req: NextRequest) {
       const { fileUrl } = await saveUploadedFile(buffer, file.name)
       const fileType = isPdf ? 'pdf' : 'image'
 
+      // Upload must never depend on the AI service (it may be down or rate
+      // limited). PDFs get their text now via pdf-parse; images defer the vision
+      // step to "Extract with AI". Any failure here still lands the bill in the
+      // queue with no text, where it can be extracted later or entered manually.
       let rawText: string | null = null
-
       if (isPdf) {
-        const { PDFParse } = await import('pdf-parse')
-        const parser = new PDFParse({ data: buffer })
-        const data = await parser.getText()
-        rawText = data.text.trim() || null
-      } else {
-        // One vision call to convert image → text; all future processing is text-only
-        rawText = await imageToText(
-          buffer,
-          mimeType as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-        )
+        try {
+          const { PDFParse } = await import('pdf-parse')
+          const parser = new PDFParse({ data: buffer })
+          const data = await parser.getText()
+          rawText = data.text.trim() || null
+        } catch (err) {
+          console.error('[extractions/upload] pdf-parse failed', err)
+        }
       }
 
       const record = await prisma.invoiceExtraction.create({
