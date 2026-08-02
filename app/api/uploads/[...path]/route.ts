@@ -16,9 +16,8 @@ const CONTENT_TYPE: Record<string, string> = {
 
 // Serves runtime-uploaded files. Next only serves the read-only `public/` dir
 // statically at build time, so files written at runtime to the writable data
-// dir (packaged desktop app) need an explicit handler. A `/uploads/*` rewrite
-// routes here only when the file isn't found in `public/` (server/dev keep
-// serving statically).
+// dir need an explicit handler. A `/uploads/*` rewrite routes here only when
+// the file isn't found in `public/` (server/dev keep serving statically).
 export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   try {
     const { path: segments } = await params
