@@ -7,6 +7,7 @@ import { inr } from '@/lib/money'
 import { formatDate } from '@/lib/format'
 import Link from 'next/link'
 import { StatementUploadForm } from '@/components/StatementUploadForm'
+import { BackupManager } from '@/components/BackupManager'
 
 async function getCompanyData() {
   const org = await getDefaultOrg()
@@ -130,6 +131,8 @@ export default async function CompanyPage() {
         </table>
         </div>
       </div>
+
+      <BackupManager />
     </div>
   )
 }

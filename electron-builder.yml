@@ -1,0 +1,50 @@
+# Packaging config for the Payable desktop app.
+# Build: npm run desktop:build:web && npx electron-builder --mac
+appId: com.tulirnaturals.payable
+productName: Payable
+directories:
+  output: dist-desktop
+
+# The renderer is the standalone Next server (shipped via extraResources);
+# the asar only needs the Electron main process + the deps it requires
+# (embedded-postgres, pg). Big server-side deps are excluded — the standalone
+# bundle carries its own copies.
+files:
+  - desktop/**/*
+  - package.json
+  - "!node_modules/next/**"
+  - "!node_modules/@next/**"
+  - "!node_modules/react/**"
+  - "!node_modules/react-dom/**"
+  - "!node_modules/@prisma/**"
+  - "!node_modules/xlsx/**"
+  - "!node_modules/pdf-parse/**"
+  - "!node_modules/@google/**"
+  - "!node_modules/typescript/**"
+  - "!node_modules/@types/**"
+
+# No asar: embedded-postgres spawns its bundled initdb/postgres binaries and
+# child_process.spawn cannot execute paths inside an asar archive. Plain files
+# sidestep the whole class of packed-path issues.
+asar: false
+
+# The standalone bundle is copied by desktop/after-pack.js — extraResources
+# can't be used because it silently strips node_modules.
+afterPack: desktop/after-pack.js
+
+npmRebuild: false
+
+mac:
+  category: public.app-category.finance
+  target:
+    - dmg
+  # Unsigned dev builds for now; ad-hoc signature is applied automatically on
+  # Apple Silicon. Set identity + notarize for distribution.
+  identity: null
+
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: true
+  perMachine: false

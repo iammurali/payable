@@ -44,3 +44,8 @@ next-env.d.ts
 
 # uploaded invoice files (development data)
 /public/uploads/
+
+# local build artifacts
+.next/
+dist-desktop/
+public/uploads/

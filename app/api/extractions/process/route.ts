@@ -4,6 +4,7 @@ import path from 'path'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { extractFromPdfText, imageToText } from '@/lib/gemini'
+import { uploadFilePath } from '@/lib/paths'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ async function ensureText(ex: { rawText: string | null; fileType: string | null;
   if (ex.fileType === 'image' && ex.fileUrl) {
     const mime = IMAGE_MIME[path.extname(ex.fileUrl).toLowerCase()]
     if (!mime) return null
-    const buffer = await readFile(path.join(process.cwd(), 'public', ex.fileUrl))
+    const buffer = await readFile(uploadFilePath(ex.fileUrl))
     return imageToText(buffer, mime)
   }
   return null
