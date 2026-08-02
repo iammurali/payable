@@ -4,16 +4,12 @@
   "private": true,
   "description": "Payable — accounts payable tracker",
   "author": "Tulir Naturals",
-  "main": "desktop/main.js",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "db:seed": "npx tsx prisma/seed.ts",
-    "db:clear": "npx tsx prisma/clear.ts",
-    "desktop": "electron .",
-    "desktop:build:web": "node scripts/build-desktop-web.mjs",
-    "desktop:build": "node scripts/build-desktop-web.mjs && electron-builder --mac"
+    "db:clear": "npx tsx prisma/clear.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
@@ -26,7 +22,6 @@
     "adm-zip": "^0.6.0",
     "csv-parse": "^7.0.0",
     "dotenv": "^17.4.2",
-    "embedded-postgres": "18.4.0-beta.17",
     "next": "16.2.9",
     "pdf-parse": "^2.4.5",
     "pg": "^8.22.0",
@@ -42,9 +37,6 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "electron": "^43.1.1",
-    "electron-builder": "^26.15.3",
-    "electron-updater": "^6.8.9",
     "prisma": "^7.8.0",
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
