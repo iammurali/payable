@@ -453,6 +453,7 @@ export default async function CashflowPage({
         {[
           { key: 'performance', label: 'Expenses & Performance' },
           { key: 'inflow', label: 'Income Breakdown' },
+          { key: 'breakdown', label: 'Categories & Sources' },
         ].map(({ key, label }) => (
           <Link key={key} href={`/cashflow?tab=${key}`}
             style={{
@@ -466,7 +467,7 @@ export default async function CashflowPage({
         ))}
       </div>
 
-      {activeTab === 'performance' ? (
+      {activeTab === 'performance' && (
         <Card
           title={
             <>
@@ -521,7 +522,9 @@ export default async function CashflowPage({
             </table>
           </div>
         </Card>
-      ) : (
+      )}
+
+      {activeTab === 'inflow' && (
         <Card
           title={
             <>
@@ -564,6 +567,121 @@ export default async function CashflowPage({
             </div>
           )}
         </Card>
+      )}
+
+      {activeTab === 'breakdown' && (
+        <>
+          {/* Spending by category */}
+          <Card
+            title={
+              <>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Spending by category</span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>debits · effective category (confirmed rules + suggestions)</span>
+              </>
+            }
+          >
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: 'var(--surface2)' }}>
+                    <th style={{ ...th, textAlign: 'left' }}>Category</th>
+                    {months.map((m) => (
+                      <th key={m} style={th}>{monthLabel(m)}</th>
+                    ))}
+                    <th style={th}>Total</th>
+                    <th style={th}>Confirmed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spendRows.map(([cat, row]) => {
+                    const meta = colorFor(cat)
+                    const label = labelFor(cat)
+                    const pctConfirmed = row.total > 0 ? Math.round(((row.total - row.unconfirmed) / row.total) * 100) : 100
+                    return (
+                      <tr key={cat} style={{ borderBottom: '1px solid var(--border3)' }}>
+                        <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap', textAlign: 'left' }}>
+                          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: meta.color, marginRight: 8 }} />
+                          {label}
+                          <span style={{ color: 'var(--text-muted)', fontSize: 11, marginLeft: 6 }}>{row.count}</span>
+                        </td>
+                        {months.map((m) => {
+                          const cell = row.byMonth.get(m)
+                          return (
+                            <td key={m} style={{ ...tdNum, color: cell ? 'var(--text)' : 'var(--text-muted)' }} title={cell && cell.unconfirmed > 0 ? `${inr(cell.unconfirmed)} unconfirmed` : undefined}>
+                              {cell ? inr(cell.total) : '–'}
+                              {cell && cell.unconfirmed > 0 && <span style={{ color: '#9a6212' }}> *</span>}
+                            </td>
+                          )
+                        })}
+                        <td style={{ ...tdNum, fontWeight: 600 }}>{inr(row.total)}</td>
+                        <td style={{ ...tdNum, color: pctConfirmed < 80 ? '#9a6212' : '#2a7a48' }}>{pctConfirmed}%</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ padding: '10px 20px', fontSize: 11.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border3)' }}>
+              * includes amounts whose category is a suggestion not yet confirmed by you — confirm them in{' '}
+              <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link>.
+            </div>
+          </Card>
+
+          {/* Credits by source */}
+          <Card
+            title={
+              <>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Credits by source</span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>payment gateways · customer UPI · other inflows</span>
+              </>
+            }
+          >
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: 'var(--surface2)' }}>
+                    <th style={{ ...th, textAlign: 'left' }}>Source</th>
+                    {months.map((m) => (
+                      <th key={m} style={th}>{monthLabel(m)}</th>
+                    ))}
+                    <th style={th}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SOURCE_ORDER.filter((s) => inflow.has(s)).map((s) => {
+                    const row = inflow.get(s)!
+                    const meta = SOURCE_META[s]
+                    return (
+                      <tr key={s} style={{ borderBottom: '1px solid var(--border3)' }}>
+                        <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)', textAlign: 'left' }}>
+                          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: meta.color, marginRight: 8 }} />
+                          {meta.label}
+                          <span style={{ color: 'var(--text-muted)', fontSize: 11, marginLeft: 6 }}>{row.count}</span>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 16 }}>
+                            {s === 'gateway' && gatewayPayees.length > 0
+                              ? gatewayPayees.map((g) => `${g.name.trim()} ${inr(g.total)}`).join(' · ')
+                              : meta.sub}
+                          </div>
+                        </td>
+                        {months.map((m) => (
+                          <td key={m} style={{ ...tdNum, color: row.byMonth.has(m) ? 'var(--text)' : 'var(--text-muted)' }}>
+                            {row.byMonth.has(m) ? inr(row.byMonth.get(m)!) : '–'}
+                          </td>
+                        ))}
+                        <td style={{ ...tdNum, fontWeight: 600 }}>{inr(row.total)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {unidentifiedCredits && (
+              <div style={{ padding: '10px 20px', fontSize: 11.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border3)' }}>
+                * {unidentifiedCredits.count} credit{unidentifiedCredits.count !== 1 ? 's' : ''} totalling {inr(unidentifiedCredits.total)} could not be tied to a payee (narration unparseable) and are counted under their UPI/other bucket.
+              </div>
+            )}
+          </Card>
+        </>
       )}
 
       {/* Human-in-the-loop: review panels */}
