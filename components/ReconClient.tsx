@@ -225,6 +225,9 @@ function SearchableSelect({
         setSearch('')
         setHighlightedIndex(0)
         e.preventDefault()
+        e.stopPropagation()
+      } else if (e.key === 'Escape') {
+        e.stopPropagation()
       }
       return
     }
@@ -233,9 +236,11 @@ function SearchableSelect({
       const max = filtered.length + (allowNew ? 1 : 0) - 1
       setHighlightedIndex(prev => Math.min(prev + 1, max))
       e.preventDefault()
+      e.stopPropagation()
     } else if (e.key === 'ArrowUp') {
       setHighlightedIndex(prev => Math.max(prev - 1, 0))
       e.preventDefault()
+      e.stopPropagation()
     } else if (e.key === 'Enter') {
       const isNewOption = allowNew && highlightedIndex === filtered.length
       if (isNewOption) {
@@ -245,9 +250,11 @@ function SearchableSelect({
       }
       setOpen(false)
       e.preventDefault()
+      e.stopPropagation()
     } else if (e.key === 'Escape') {
       setOpen(false)
       e.preventDefault()
+      e.stopPropagation()
     }
   }
 

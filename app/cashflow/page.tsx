@@ -57,6 +57,8 @@ async function getCashflowData() {
                              t.auto_category, p.category) = 'marketplace_remittance' THEN 'marketplace'
                WHEN COALESCE(t.category, CASE WHEN p.category_confirmed THEN p.category END,
                              t.auto_category, p.category) = 'internal_transfer' THEN 'internal'
+               WHEN COALESCE(t.category, CASE WHEN p.category_confirmed THEN p.category END,
+                             t.auto_category, p.category) = 'refund' THEN 'refund'
                WHEN COALESCE(t.party_upi_id, p.upi_id) IS NOT NULL THEN 'customer_upi'
                ELSE 'other'
              END AS source,
@@ -333,7 +335,7 @@ export default async function CashflowPage({
         marketplace += amt
       } else if (source === 'customer_upi') {
         customerUpi += amt
-      } else if (source !== 'internal') {
+      } else if (source !== 'internal' && source !== 'refund') {
         otherInflow += amt
       }
     }
@@ -379,7 +381,7 @@ export default async function CashflowPage({
           { label: 'Total Income', value: inr(periodTotalIncome), color: '#2a7a48', sub: 'Total cash received across all months' },
           { label: 'Total Expenses', value: inr(periodTotalExpenses), color: 'var(--text)', sub: 'Total cash spent across all months' },
           { label: 'Net Cash Flow', value: (netPositive ? '+' : '−') + inr(Math.abs(periodNetBalance)), color: netPositive ? '#2a7a48' : 'var(--danger-text)', sub: 'Total Income − Total Expenses', strong: true },
-          { label: cashInBank != null ? 'Cash in Bank' : 'Cash in Bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `Balance as of ${cashAsOf}` : 'No balance recorded', strong: true },
+          { label: 'Cash in Bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `Balance as of ${cashAsOf}` : 'No balance recorded', strong: true },
         ].map((c) => (
           <div key={c.label} style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>{c.label}</div>
