@@ -7,6 +7,7 @@ import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
 import { formatDate } from '@/lib/format'
 import { Chip } from '@/components/ui/Chip'
+import { effectiveCategory } from '@/lib/payees'
 
 async function getDashboardData() {
   const org = await getDefaultOrg()
@@ -16,8 +17,9 @@ async function getDashboardData() {
   const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
   const endOfWeek = new Date(today)
   endOfWeek.setDate(today.getDate() + 7)
+  const startOf3rdLastMonth = new Date(today.getFullYear(), today.getMonth() - 2, 1)
 
-  const [invoices, activeVendors, unmatchedTxns, recentActivity] = await Promise.all([
+  const [invoices, activeVendors, unmatchedTxns, recentActivity, allTransactions] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId: org.id },
       include: { vendor: true },
@@ -46,6 +48,10 @@ async function getDashboardData() {
       where: { orgId: org.id },
       orderBy: { createdAt: 'desc' },
       take: 5,
+    }),
+    prisma.bankTransaction.findMany({
+      where: { orgId: org.id, txnDate: { gte: startOf3rdLastMonth } },
+      include: { payee: true },
     }),
   ])
 
@@ -183,12 +189,40 @@ async function getDashboardData() {
 
   upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 
+  // Process month-on-month data for the last 3 months
+  const monthsMap: Record<string, { revenue: number; adSpend: number; shipping: number }> = {}
+  for (const t of allTransactions) {
+    const month = t.txnDate.toISOString().substring(0, 7) // "YYYY-MM"
+    if (!monthsMap[month]) {
+      monthsMap[month] = { revenue: 0, adSpend: 0, shipping: 0 }
+    }
+    const category = effectiveCategory(t).category ?? 'uncategorized'
+    const amt = Number(t.amount)
+
+    if (t.direction === 'credit' && category !== 'internal_transfer') {
+      monthsMap[month].revenue += amt
+    } else if (t.direction === 'debit') {
+      if (category === 'advertising') {
+        monthsMap[month].adSpend += amt
+      } else if (category === 'shipping') {
+        monthsMap[month].shipping += amt
+      }
+    }
+  }
+
+  const sortedMonths = Object.keys(monthsMap).sort()
+  const last3Months = sortedMonths.slice(-3)
+
   return {
     summary: { totalAP, openCount, activeVendors, overdueAmount, dueThisWeek, dueLater, pendingReviewCount, unmatchedTxns, paidThisMonth, paidThisMonthCount },
     attention: attention.slice(0, 6),
     upcoming: upcoming.slice(0, 8),
     recentActivity,
     guide,
+    performance: {
+      monthsMap,
+      last3Months,
+    },
   }
 }
 
@@ -303,11 +337,55 @@ const attentionKindStyle: Record<string, { bg: string; color: string; label: str
   overdue: { bg: 'var(--danger-bg)', color: 'var(--danger-text)', label: 'OVERDUE' },
 }
 
+function getPctChange(curr: number, prev: number): string {
+  if (prev === 0) return curr > 0 ? '+100.0' : '0.0'
+  const change = ((curr - prev) / prev) * 100
+  const formatted = change.toFixed(1)
+  return change >= 0 ? `+${formatted}` : `${formatted}`
+}
+
 export default async function DashboardPage() {
   const data = await getDashboardData()
   if (!data) redirect('/onboarding')
 
-  const { summary, attention, upcoming, recentActivity, guide } = data
+  const { summary, attention, upcoming, recentActivity, guide, performance } = data
+  const { monthsMap, last3Months } = performance
+
+  let latestMonth = ''
+  let prevMonth = ''
+  if (last3Months.length > 0) {
+    latestMonth = last3Months[last3Months.length - 1]
+  }
+  if (last3Months.length > 1) {
+    prevMonth = last3Months[last3Months.length - 2]
+  }
+
+  const hasComparisonData = !!(latestMonth && prevMonth)
+  const latestData = hasComparisonData ? monthsMap[latestMonth] : { revenue: 0, adSpend: 0, shipping: 0 }
+  const prevData = hasComparisonData ? monthsMap[prevMonth] : { revenue: 0, adSpend: 0, shipping: 0 }
+
+  const revChange = hasComparisonData ? getPctChange(latestData.revenue, prevData.revenue) : '0.0'
+  const adChange = hasComparisonData ? getPctChange(latestData.adSpend, prevData.adSpend) : '0.0'
+  const shipChange = hasComparisonData ? getPctChange(latestData.shipping, prevData.shipping) : '0.0'
+
+  const insights: string[] = []
+  if (hasComparisonData) {
+    const revPctVal = prevData.revenue === 0 ? (latestData.revenue > 0 ? 100 : 0) : ((latestData.revenue - prevData.revenue) / prevData.revenue) * 100
+    const adPctVal = prevData.adSpend === 0 ? (latestData.adSpend > 0 ? 100 : 0) : ((latestData.adSpend - prevData.adSpend) / prevData.adSpend) * 100
+
+    if (adPctVal < revPctVal) {
+      insights.push("✅ Marketing Efficiency: Your revenue grew faster than your ad spend, indicating improving ad ROI!")
+    } else if (adPctVal > revPctVal) {
+      insights.push("⚠️ Marketing Burn: Your ad spend grew faster than your revenue. Review your campaign ROI.")
+    }
+
+    const prevShippingRatio = prevData.revenue === 0 ? 0 : prevData.shipping / prevData.revenue
+    const latestShippingRatio = latestData.revenue === 0 ? 0 : latestData.shipping / latestData.revenue
+
+    if (latestShippingRatio > prevShippingRatio) {
+      insights.push("⚠️ Shipping Margin: Shipping costs rose as a percentage of revenue this month. Consider reviewing shipping zones or product pricing.")
+    }
+  }
 
   return (
     <div style={{ padding: '24px', maxWidth: 1100 }}>
@@ -319,6 +397,76 @@ export default async function DashboardPage() {
       </div>
 
       <GuidedWorkflow g={guide} />
+
+      <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', marginBottom: 20, padding: '20px 24px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', margin: 0 }}>Business Performance Insights</h2>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Month-on-Month Trend</span>
+        </div>
+
+        <div style={{ overflowX: 'auto', marginBottom: 20 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border3)' }}>
+                <th style={{ textAlign: 'left', padding: '8px 12px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Month</th>
+                <th style={{ textAlign: 'right', padding: '8px 12px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Revenue</th>
+                <th style={{ textAlign: 'right', padding: '8px 12px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ad Spend</th>
+                <th style={{ textAlign: 'right', padding: '8px 12px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Shipping Costs</th>
+              </tr>
+            </thead>
+            <tbody>
+              {last3Months.map((m) => {
+                const mData = monthsMap[m]
+                return (
+                  <tr key={m} style={{ borderBottom: '1px solid var(--border3)' }}>
+                    <td style={{ padding: '10px 12px', fontSize: 12.5, color: 'var(--text)', fontWeight: 500 }}>
+                      {new Date(m + '-02').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '10px 12px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, color: 'var(--text)' }}>
+                      {inr(mData.revenue)}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '10px 12px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, color: 'var(--text)' }}>
+                      {inr(mData.adSpend)}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '10px 12px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, color: 'var(--text)' }}>
+                      {inr(mData.shipping)}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {hasComparisonData && (
+          <div style={{ borderTop: '1px solid var(--border3)', paddingTop: 14, marginBottom: 14 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Latest Month Comparisons
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'var(--text)' }}>
+              <div>Revenue: {inr(latestData.revenue)} ({revChange}% change from last month)</div>
+              <div>Ad Spend: {inr(latestData.adSpend)} ({adChange}% change from last month)</div>
+              <div>Shipping: {inr(latestData.shipping)} ({shipChange}% change from last month)</div>
+            </div>
+          </div>
+        )}
+
+        {insights.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+            {insights.map((insight, i) => {
+              const isWarning = insight.startsWith('⚠️')
+              const bg = isWarning ? 'var(--warning-bg)' : '#e9f6ee'
+              const border = isWarning ? 'var(--warning-border)' : '#c3e6d0'
+              const color = isWarning ? 'var(--warning-text)' : '#2a7a48'
+              return (
+                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: bg, border: `1px solid ${border}`, color: color, fontSize: 12.5, fontWeight: 500 }}>
+                  {insight}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
 
       <div className="rg-summary" style={{ marginBottom: 20 }}>
         <div className="span-2" style={{ background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
