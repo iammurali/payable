@@ -20,15 +20,6 @@ type CreditPayeeRow = {
   total: bigint
 }
 
-const SOURCE_META: Record<string, { label: string; color: string; sub: string }> = {
-  gateway: { label: 'Payment gateways', color: '#2a5fd0', sub: 'Settlements from Razorpay, Easebuzz, Google Pay etc.' },
-  marketplace: { label: 'Marketplaces & COD', color: '#0f766e', sub: 'Sales income remitted by Shiprocket, Flipkart, Meesho, couriers' },
-  customer_upi: { label: 'Customer UPI', color: '#2a7a48', sub: 'Direct UPI collections from customers' },
-  internal: { label: 'Internal transfers', color: '#6b7280', sub: 'Own-account movements — not revenue' },
-  other: { label: 'Other credits', color: '#b45309', sub: 'Refunds and unclassified inflows' },
-}
-const SOURCE_ORDER = ['gateway', 'marketplace', 'customer_upi', 'other', 'internal']
-
 async function getCashflowData() {
   const org = await getDefaultOrg()
   if (!org) return null
@@ -288,12 +279,11 @@ export default async function CashflowPage({
   const activeTab = tab === 'inflow' ? 'inflow' : 'performance'
 
   const {
-    months, monthTotals, totalDebit, revenue, businessSpend, realizedProfit,
-    internalIn, internalOut, withdrawnOut, uncategorizedSpend, cashInBank, cashAsOf,
+    months, monthTotals, totalDebit, businessSpend,
+    uncategorizedSpend, cashInBank, cashAsOf,
     spendRows, inflow, gatewayPayees, unconfirmedCreditPayees, unidentifiedCredits, debitReview,
   } = data
   const maxFlow = Math.max(...monthTotals.map((m) => Math.max(m.credit, m.debit)), 1)
-  const internalNet = internalIn - internalOut
   const uncatPct = businessSpend > 0 ? Math.round((uncategorizedSpend / (totalDebit || 1)) * 100) : 0
 
   // 1. Calculate month-on-month data
