@@ -305,6 +305,7 @@ function SearchableSelect({
             type="text"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setHighlightedIndex(0) }}
+            onKeyDown={handleKeyDown}
             placeholder="Search..."
             style={{
               padding: '6px 10px',
