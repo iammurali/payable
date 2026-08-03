@@ -591,7 +591,7 @@ export default async function DashboardPage() {
                 <tr key={row.id} style={{ borderBottom: '1px solid var(--border3)' }}>
                   <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text)' }}>{row.vendorName}</td>
                   <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>
-                    <Link href={`/invoices/${row.id}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>{row.number}</Link>
+                    <Link href={`/invoices/${row.id}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>{row.number && row.number.trim() ? row.number : '(no number)'}</Link>
                   </td>
                   <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{inr(row.amountRemaining)}</td>
                   <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{formatDate(row.dueDate)}</td>

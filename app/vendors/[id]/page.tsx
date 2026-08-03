@@ -317,7 +317,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                 {vendor.invoices.map((inv) => (
                   <tr key={inv.id} style={{ borderBottom: '1px solid var(--border3)' }}>
                     <td style={{ padding: '9px 16px' }}>
-                      <Link href={`/invoices/${inv.id}`} style={{ fontFamily: mono, fontSize: 12.5, color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>{inv.number}</Link>
+                      <Link href={`/invoices/${inv.id}`} style={{ fontFamily: mono, fontSize: 12.5, color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>{inv.number && inv.number.trim() ? inv.number : '(no number)'}</Link>
                     </td>
                     <td style={{ padding: '9px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{formatDate(inv.issueDate)}</td>
                     <td style={{ padding: '9px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{inv.dueDate ? formatDate(inv.dueDate) : '—'}</td>
