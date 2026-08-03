@@ -35,6 +35,29 @@ const navItems = [
     ),
   },
   {
+    href: '/cashflow',
+    label: 'Cash Flow',
+    icon: (
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <path d="M1 14h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <rect x="2.5" y="8" width="2.5" height="4" rx="0.75" fill="currentColor" opacity=".8" />
+        <rect x="6.75" y="5" width="2.5" height="7" rx="0.75" fill="currentColor" opacity=".8" />
+        <rect x="11" y="2" width="2.5" height="10" rx="0.75" fill="currentColor" opacity=".8" />
+      </svg>
+    ),
+  },
+  {
+    href: '/reconciliation',
+    label: 'Bank Reconciliation',
+    icon: (
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <rect x="1" y="3" width="14" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+        <line x1="1" y1="7" x2="15" y2="7" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="4.5" cy="10.5" r="1" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
     href: '/invoices',
     label: 'Invoices',
     icon: (
@@ -64,29 +87,6 @@ const navItems = [
         <path d="M2 4h12M2 8h8M2 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         <circle cx="13" cy="11.5" r="2.5" stroke="currentColor" strokeWidth="1.3" />
         <path d="M12.2 11.5l.6.6 1.2-1.1" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    href: '/reconciliation',
-    label: 'Bank Reconciliation',
-    icon: (
-      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
-        <rect x="1" y="3" width="14" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-        <line x1="1" y1="7" x2="15" y2="7" stroke="currentColor" strokeWidth="1.2" />
-        <circle cx="4.5" cy="10.5" r="1" fill="currentColor" />
-      </svg>
-    ),
-  },
-  {
-    href: '/cashflow',
-    label: 'Cash Flow',
-    icon: (
-      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
-        <path d="M1 14h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        <rect x="2.5" y="8" width="2.5" height="4" rx="0.75" fill="currentColor" opacity=".8" />
-        <rect x="6.75" y="5" width="2.5" height="7" rx="0.75" fill="currentColor" opacity=".8" />
-        <rect x="11" y="2" width="2.5" height="10" rx="0.75" fill="currentColor" opacity=".8" />
       </svg>
     ),
   },
