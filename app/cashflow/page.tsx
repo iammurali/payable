@@ -20,15 +20,6 @@ type CreditPayeeRow = {
   total: bigint
 }
 
-const SOURCE_META: Record<string, { label: string; color: string; sub: string }> = {
-  gateway: { label: 'Payment gateways', color: '#2a5fd0', sub: 'Settlements from Razorpay, Easebuzz, Google Pay etc.' },
-  marketplace: { label: 'Marketplaces & COD', color: '#0f766e', sub: 'Sales income remitted by Shiprocket, Flipkart, Meesho, couriers' },
-  customer_upi: { label: 'Customer UPI', color: '#2a7a48', sub: 'Direct UPI collections from customers' },
-  internal: { label: 'Internal transfers', color: '#6b7280', sub: 'Own-account movements — not revenue' },
-  other: { label: 'Other credits', color: '#b45309', sub: 'Refunds and unclassified inflows' },
-}
-const SOURCE_ORDER = ['gateway', 'marketplace', 'customer_upi', 'other', 'internal']
-
 async function getCashflowData() {
   const org = await getDefaultOrg()
   if (!org) return null
@@ -57,6 +48,8 @@ async function getCashflowData() {
                              t.auto_category, p.category) = 'marketplace_remittance' THEN 'marketplace'
                WHEN COALESCE(t.category, CASE WHEN p.category_confirmed THEN p.category END,
                              t.auto_category, p.category) = 'internal_transfer' THEN 'internal'
+               WHEN COALESCE(t.category, CASE WHEN p.category_confirmed THEN p.category END,
+                             t.auto_category, p.category) = 'refund' THEN 'refund'
                WHEN COALESCE(t.party_upi_id, p.upi_id) IS NOT NULL THEN 'customer_upi'
                ELSE 'other'
              END AS source,
@@ -274,19 +267,94 @@ function Card({ title, children }: { title: React.ReactNode; children: React.Rea
   )
 }
 
-export default async function CashflowPage() {
+export default async function CashflowPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>
+}) {
   const data = await getCashflowData()
   if (!data) redirect('/onboarding')
 
+  const { tab = 'performance' } = await searchParams
+  const activeTab = tab === 'inflow' ? 'inflow' : 'performance'
+
   const {
-    months, monthTotals, totalDebit, revenue, businessSpend, realizedProfit,
-    internalIn, internalOut, withdrawnOut, uncategorizedSpend, cashInBank, cashAsOf,
+    months, monthTotals, totalDebit, businessSpend,
+    uncategorizedSpend, cashInBank, cashAsOf,
     spendRows, inflow, gatewayPayees, unconfirmedCreditPayees, unidentifiedCredits, debitReview,
   } = data
   const maxFlow = Math.max(...monthTotals.map((m) => Math.max(m.credit, m.debit)), 1)
-  const profitPositive = realizedProfit >= 0
-  const internalNet = internalIn - internalOut
   const uncatPct = businessSpend > 0 ? Math.round((uncategorizedSpend / (totalDebit || 1)) * 100) : 0
+
+  // 1. Calculate month-on-month data
+  const monthlyData = months.map((m) => {
+    let shipping = 0
+    let vendor = 0
+    let salary = 0
+    let tax = 0
+    let other = 0
+
+    for (const [cat, row] of spendRows) {
+      const cell = row.byMonth.get(m)
+      const amt = cell ? cell.total : 0
+      if (cat === 'shipping') {
+        shipping += amt
+      } else if (cat === 'vendor_payment') {
+        vendor += amt
+      } else if (cat === 'salary') {
+        salary += amt
+      } else if (cat === 'tax_payment') {
+        tax += amt
+      } else if (cat !== 'internal_transfer' && cat !== 'owner_withdrawal') {
+        other += amt
+      }
+    }
+
+    const totalExpense = shipping + vendor + salary + tax + other
+
+    let gateway = 0
+    let marketplace = 0
+    let customerUpi = 0
+    let otherInflow = 0
+
+    for (const [source, row] of inflow) {
+      const amt = row.byMonth.get(m) ?? 0
+      if (source === 'gateway') {
+        gateway += amt
+      } else if (source === 'marketplace') {
+        marketplace += amt
+      } else if (source === 'customer_upi') {
+        customerUpi += amt
+      } else if (source !== 'internal' && source !== 'refund') {
+        otherInflow += amt
+      }
+    }
+
+    const totalIncome = gateway + marketplace + customerUpi + otherInflow
+    const netBalance = totalIncome - totalExpense
+
+    return {
+      month: m,
+      shipping,
+      vendor,
+      salary,
+      tax,
+      other,
+      totalExpense,
+      gateway,
+      marketplace,
+      customerUpi,
+      otherInflow,
+      totalIncome,
+      netBalance,
+    }
+  })
+
+  // Period sums for simplified KPI Cards
+  const periodTotalIncome = monthlyData.reduce((sum, d) => sum + d.totalIncome, 0)
+  const periodTotalExpenses = monthlyData.reduce((sum, d) => sum + d.totalExpense, 0)
+  const periodNetBalance = periodTotalIncome - periodTotalExpenses
+  const netPositive = periodNetBalance >= 0
 
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
@@ -297,177 +365,198 @@ export default async function CashflowPage() {
         </p>
       </div>
 
-      {/* Profit & cash position */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, marginBottom: 8 }}>
+      {/* KPI Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Revenue received', value: inr(revenue), color: '#2a7a48', sub: 'all money in, minus own-account transfers & refunds' },
-          { label: 'Business spending', value: inr(businessSpend), color: 'var(--text)', sub: 'all money out, minus own-account transfers' },
-          { label: 'Realized profit', value: (profitPositive ? '+' : '−') + inr(Math.abs(realizedProfit)), color: profitPositive ? '#2a7a48' : 'var(--danger-text)', sub: 'revenue received − business spending', strong: true },
-          { label: 'Profit withdrawn', value: inr(withdrawnOut), color: '#6b4bc4', sub: withdrawnOut > 0 ? 'money the owner took out — not a business cost' : 'categorise owner drawings as “Profit withdrawal” to track this' },
-          { label: cashInBank != null ? 'Cash in bank now' : 'Cash in bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `balance as of ${cashAsOf}` : 'no balance recorded', strong: true },
+          { label: 'Total Income', value: inr(periodTotalIncome), color: '#2a7a48', sub: 'Total cash received across all months' },
+          { label: 'Total Expenses', value: inr(periodTotalExpenses), color: 'var(--text)', sub: 'Total cash spent across all months' },
+          { label: 'Net Cash Flow', value: (netPositive ? '+' : '−') + inr(Math.abs(periodNetBalance)), color: netPositive ? '#2a7a48' : 'var(--danger-text)', sub: 'Total Income − Total Expenses', strong: true },
+          { label: 'Cash in Bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `Balance as of ${cashAsOf}` : 'No balance recorded', strong: true },
         ].map((c) => (
-          <div key={c.label} style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: c.strong ? '1px solid var(--border)' : '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div key={c.label} style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>{c.label}</div>
             <div style={{ fontSize: 21, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: c.color, letterSpacing: '-0.3px' }}>{c.value}</div>
             <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>{c.sub}</div>
           </div>
         ))}
       </div>
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6, background: 'var(--surface2)', border: '1px solid var(--border3)', borderRadius: 8, padding: '9px 12px' }}>
-        <strong style={{ color: 'var(--text-mid)', fontWeight: 600 }}>How this is worked out — cash basis.</strong>{' '}
-        Realized profit counts money that actually arrived and left the bank this period. Transfers between your own
-        accounts ({internalNet >= 0 ? '+' : '−'}{inr(Math.abs(internalNet))} net) are excluded from both sides.
-        {withdrawnOut > 0 && <> Profit withdrawals ({inr(withdrawnOut)}) are also excluded from spending — they are the owner taking profit out, not a business cost.</>}
+
+      {/* E-commerce Cash Flow Guide */}
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6, background: 'var(--surface2)', border: '1px solid var(--border3)', borderRadius: 8, padding: '12px 16px' }}>
+        <strong style={{ color: 'var(--text-mid)', fontWeight: 600 }}>E-commerce Cash Flow Guide</strong>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginTop: 8 }}>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-mid)' }}>📈 Total Income</div>
+            <div style={{ fontSize: 11, marginTop: 2 }}>Money deposited into your account from payment gateways (prepaid orders/UPI) and marketplaces/couriers (COD remittances). Excludes own-account transfers.</div>
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-mid)' }}>🚚 Shipping &amp; Vendors</div>
+            <div style={{ fontSize: 11, marginTop: 2 }}>Payments to logistics partners (Delhivery, Shiprocket) and manufacturers/suppliers for product stock (COGS).</div>
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-mid)' }}>💼 Salary &amp; Taxes</div>
+            <div style={{ fontSize: 11, marginTop: 2 }}>Wages paid to employees/contractors and GST or Income Tax payments made to the government.</div>
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, color: 'var(--text-mid)' }}>⚖️ Net Balance</div>
+            <div style={{ fontSize: 11, marginTop: 2 }}>Your real cash buffer: <strong style={{ color: '#2a7a48' }}>Total Income − Total Expenses</strong>. Shows if your business added cash or burned cash that month.</div>
+          </div>
+        </div>
         {uncategorizedSpend > 0 && (
-          <> It is <strong style={{ color: '#9a6212', fontWeight: 600 }}>provisional</strong>: {inr(uncategorizedSpend)} of spend ({uncatPct < 1 ? 'under 1' : uncatPct}%) is still on a suggested
-          category — confirm it in <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link> to firm up the figure.</>
-        )}{' '}
-        Note this is not accounting profit — money paid to suppliers for stock counts in full when paid, not when the goods are sold.
-      </div>
-
-      {/* Monthly in/out chart */}
-      <Card title={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Monthly inflow vs outflow</span>}>
-        <div className="chart-scroll">
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, padding: '20px 24px 10px', height: 170 }}>
-          {monthTotals.map((m) => (
-            <div key={m.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, height: '100%' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flex: 1, width: '100%', justifyContent: 'center', height: '100%' }}>
-                {[
-                  { value: m.credit, color: '#2a7a48', name: 'Credits' },
-                  { value: m.debit, color: '#2a5fd0', name: 'Spend' },
-                ].map((bar) => (
-                  <div key={bar.name} title={`${bar.name} ${inr(bar.value)}`}
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 3 }}>
-                    <span style={{ fontSize: 10, fontWeight: 600, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
-                      {inrCompact(bar.value)}
-                    </span>
-                    {/* Label height is carved out of the column so the tallest bar + label still fit. */}
-                    <div style={{ width: 26, borderRadius: '4px 4px 0 0', background: bar.color, opacity: 0.85, minHeight: 3, height: `calc((100% - 18px) * ${bar.value / maxFlow})` }} />
-                  </div>
-                ))}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>{monthLabel(m.month)}</div>
-            </div>
-          ))}
-        </div>
-        </div>
-        <div style={{ display: 'flex', gap: 16, padding: '0 24px 14px', fontSize: 11.5, color: 'var(--text-muted)' }}>
-          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a7a48', marginRight: 5 }} />Credits in</span>
-          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a5fd0', marginRight: 5 }} />Spend out</span>
-        </div>
-      </Card>
-
-      {/* Spending by category */}
-      <Card
-        title={
-          <>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Spending by category</span>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>debits · effective category (confirmed rules + suggestions)</span>
-          </>
-        }
-      >
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: 'var(--surface2)' }}>
-                <th style={{ ...th, textAlign: 'left' }}>Category</th>
-                {months.map((m) => (
-                  <th key={m} style={th}>{monthLabel(m)}</th>
-                ))}
-                <th style={th}>Total</th>
-                <th style={th}>Confirmed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {spendRows.map(([cat, row]) => {
-                const meta = colorFor(cat)
-                const label = labelFor(cat)
-                const pctConfirmed = row.total > 0 ? Math.round(((row.total - row.unconfirmed) / row.total) * 100) : 100
-                return (
-                  <tr key={cat} style={{ borderBottom: '1px solid var(--border3)' }}>
-                    <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap' }}>
-                      <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: meta.color, marginRight: 8 }} />
-                      {label}
-                      <span style={{ color: 'var(--text-muted)', fontSize: 11, marginLeft: 6 }}>{row.count}</span>
-                    </td>
-                    {months.map((m) => {
-                      const cell = row.byMonth.get(m)
-                      return (
-                        <td key={m} style={{ ...tdNum, color: cell ? 'var(--text)' : 'var(--text-muted)' }} title={cell && cell.unconfirmed > 0 ? `${inr(cell.unconfirmed)} unconfirmed` : undefined}>
-                          {cell ? inr(cell.total) : '–'}
-                          {cell && cell.unconfirmed > 0 && <span style={{ color: '#9a6212' }}> *</span>}
-                        </td>
-                      )
-                    })}
-                    <td style={{ ...tdNum, fontWeight: 600 }}>{inr(row.total)}</td>
-                    <td style={{ ...tdNum, color: pctConfirmed < 80 ? '#9a6212' : '#2a7a48' }}>{pctConfirmed}%</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ padding: '10px 20px', fontSize: 11.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border3)' }}>
-          * includes amounts whose category is a suggestion not yet confirmed by you — confirm them in{' '}
-          <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link>.
-        </div>
-      </Card>
-
-      {/* Credits by source */}
-      <Card
-        title={
-          <>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Credits by source</span>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>payment gateways · customer UPI · other inflows</span>
-          </>
-        }
-      >
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: 'var(--surface2)' }}>
-                <th style={{ ...th, textAlign: 'left' }}>Source</th>
-                {months.map((m) => (
-                  <th key={m} style={th}>{monthLabel(m)}</th>
-                ))}
-                <th style={th}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SOURCE_ORDER.filter((s) => inflow.has(s)).map((s) => {
-                const row = inflow.get(s)!
-                const meta = SOURCE_META[s]
-                return (
-                  <tr key={s} style={{ borderBottom: '1px solid var(--border3)' }}>
-                    <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)' }}>
-                      <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: meta.color, marginRight: 8 }} />
-                      {meta.label}
-                      <span style={{ color: 'var(--text-muted)', fontSize: 11, marginLeft: 6 }}>{row.count}</span>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 16 }}>
-                        {s === 'gateway' && gatewayPayees.length > 0
-                          ? gatewayPayees.map((g) => `${g.name.trim()} ${inr(g.total)}`).join(' · ')
-                          : meta.sub}
-                      </div>
-                    </td>
-                    {months.map((m) => (
-                      <td key={m} style={{ ...tdNum, color: row.byMonth.has(m) ? 'var(--text)' : 'var(--text-muted)' }}>
-                        {row.byMonth.has(m) ? inr(row.byMonth.get(m)!) : '–'}
-                      </td>
-                    ))}
-                    <td style={{ ...tdNum, fontWeight: 600 }}>{inr(row.total)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        {unidentifiedCredits && (
-          <div style={{ padding: '10px 20px', fontSize: 11.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border3)' }}>
-            {unidentifiedCredits.count} credit{unidentifiedCredits.count !== 1 ? 's' : ''} totalling {inr(unidentifiedCredits.total)} could not be
-            tied to a payee (narration unparseable) and are counted under their UPI/other bucket.
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border3)', fontSize: 11.5 }}>
+            ⚠️ <strong style={{ color: '#9a6212', fontWeight: 600 }}>Provisional Data</strong>: {inr(uncategorizedSpend)} of spend ({uncatPct < 1 ? 'under 1' : uncatPct}%) is still on a suggested category. Confirm it in <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link> to secure final figures.
           </div>
         )}
+      </div>
+
+      {/* Monthly Chart */}
+      <Card title={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Monthly Inflow vs Outflow</span>}>
+        <div className="chart-scroll">
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, padding: '20px 24px 10px', height: 170 }}>
+            {monthTotals.map((m) => (
+              <div key={m.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, height: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flex: 1, width: '100%', justifyContent: 'center', height: '100%' }}>
+                  {[
+                    { value: m.credit, color: '#2a7a48', name: 'Credits' },
+                    { value: m.debit, color: '#2a5fd0', name: 'Spend' },
+                  ].map((bar) => (
+                    <div key={bar.name} title={`${bar.name} ${inr(bar.value)}`}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 3 }}>
+                      <span style={{ fontSize: 10, fontWeight: 600, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
+                        {inrCompact(bar.value)}
+                      </span>
+                      <div style={{ width: 26, borderRadius: '4px 4px 0 0', background: bar.color, opacity: 0.85, minHeight: 3, height: `calc((100% - 18px) * ${bar.value / maxFlow})` }} />
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>{monthLabel(m.month)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 16, padding: '0 24px 14px', fontSize: 11.5, color: 'var(--text-muted)' }}>
+          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a7a48', marginRight: 5 }} />Total Income</span>
+          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a5fd0', marginRight: 5 }} />Total Expenses</span>
+        </div>
       </Card>
+
+      {/* Tabs bar */}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20, borderBottom: '1px solid var(--border)' }}>
+        {[
+          { key: 'performance', label: 'Expenses & Performance' },
+          { key: 'inflow', label: 'Income Breakdown' },
+        ].map(({ key, label }) => (
+          <Link key={key} href={`/cashflow?tab=${key}`}
+            style={{
+              padding: '8px 16px', textDecoration: 'none',
+              borderBottom: activeTab === key ? '2px solid var(--brand)' : '2px solid transparent',
+              color: activeTab === key ? 'var(--brand)' : 'var(--text-muted)',
+              fontWeight: activeTab === key ? 700 : 400, fontSize: 13, cursor: 'pointer', marginBottom: -1,
+            }}>
+            {label}
+          </Link>
+        ))}
+      </div>
+
+      {activeTab === 'performance' ? (
+        <Card
+          title={
+            <>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Month-on-Month Performance</span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Month-wise breakdown of primary expenses and net cash differences</span>
+            </>
+          }
+        >
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--surface2)' }}>
+                  <th style={{ ...th, textAlign: 'left' }}>Month</th>
+                  <th style={th}>Shipping</th>
+                  <th style={th}>Vendor Payments</th>
+                  <th style={th}>Salaries</th>
+                  <th style={th}>Taxes</th>
+                  <th style={th}>Other Expenses</th>
+                  <th style={th}>Total Expenses</th>
+                  <th style={th}>Total Income</th>
+                  <th style={th}>Net Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthlyData.map((d) => {
+                  const isNetPos = d.netBalance >= 0
+                  return (
+                    <tr key={d.month} style={{ borderBottom: '1px solid var(--border3)' }}>
+                      <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap', textAlign: 'left' }}>
+                        {monthLabel(d.month)}
+                      </td>
+                      <td style={tdNum}>{d.shipping > 0 ? inr(d.shipping) : '–'}</td>
+                      <td style={tdNum}>{d.vendor > 0 ? inr(d.vendor) : '–'}</td>
+                      <td style={tdNum}>{d.salary > 0 ? inr(d.salary) : '–'}</td>
+                      <td style={tdNum}>{d.tax > 0 ? inr(d.tax) : '–'}</td>
+                      <td style={tdNum}>{d.other > 0 ? inr(d.other) : '–'}</td>
+                      <td style={{ ...tdNum, fontWeight: 600 }}>{inr(d.totalExpense)}</td>
+                      <td style={{ ...tdNum, color: '#2a7a48', fontWeight: 600 }}>{inr(d.totalIncome)}</td>
+                      <td style={{ ...tdNum, fontWeight: 700, color: isNetPos ? '#2a7a48' : 'var(--danger-text)' }}>
+                        <span style={{
+                          padding: '2px 8px', borderRadius: 6,
+                          background: isNetPos ? '#e9f6ee' : 'var(--danger-bg)',
+                          fontSize: 11.5
+                        }}>
+                          {(isNetPos ? '+' : '−') + inr(Math.abs(d.netBalance))}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <Card
+          title={
+            <>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Income Inflow Breakdown</span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Month-wise cash collections from gateways, COD marketplaces, and customer UPI</span>
+            </>
+          }
+        >
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--surface2)' }}>
+                  <th style={{ ...th, textAlign: 'left' }}>Month</th>
+                  <th style={th}>Payment Gateways</th>
+                  <th style={th}>Marketplaces &amp; COD</th>
+                  <th style={th}>Customer UPI</th>
+                  <th style={th}>Other Inflows</th>
+                  <th style={th}>Total Income</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthlyData.map((d) => (
+                  <tr key={d.month} style={{ borderBottom: '1px solid var(--border3)' }}>
+                    <td style={{ padding: '9px 12px', fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap', textAlign: 'left' }}>
+                      {monthLabel(d.month)}
+                    </td>
+                    <td style={tdNum}>{d.gateway > 0 ? inr(d.gateway) : '–'}</td>
+                    <td style={tdNum}>{d.marketplace > 0 ? inr(d.marketplace) : '–'}</td>
+                    <td style={tdNum}>{d.customerUpi > 0 ? inr(d.customerUpi) : '–'}</td>
+                    <td style={tdNum}>{d.otherInflow > 0 ? inr(d.otherInflow) : '–'}</td>
+                    <td style={{ ...tdNum, color: '#2a7a48', fontWeight: 600 }}>{inr(d.totalIncome)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {unidentifiedCredits && (
+            <div style={{ padding: '10px 20px', fontSize: 11.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border3)' }}>
+              * {unidentifiedCredits.count} credit{unidentifiedCredits.count !== 1 ? 's' : ''} totalling {inr(unidentifiedCredits.total)} could not be tied to a payee (narration unparseable) and are counted under their UPI/other bucket.
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Human-in-the-loop: review panels */}
       <div id="review" className="rg-2" style={{ alignItems: 'start' }}>
