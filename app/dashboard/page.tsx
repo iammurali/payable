@@ -7,6 +7,7 @@ import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
 import { formatDate } from '@/lib/format'
 import { Chip } from '@/components/ui/Chip'
+import { effectiveCategory } from '@/lib/payees'
 
 async function getDashboardData() {
   const org = await getDefaultOrg()
@@ -16,6 +17,7 @@ async function getDashboardData() {
   const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
   const endOfWeek = new Date(today)
   endOfWeek.setDate(today.getDate() + 7)
+  const startOf3rdLastMonth = new Date(today.getFullYear(), today.getMonth() - 2, 1)
 
   const [invoices, activeVendors, unmatchedTxns, recentActivity, allTransactions] = await Promise.all([
     prisma.invoice.findMany({
@@ -48,7 +50,7 @@ async function getDashboardData() {
       take: 5,
     }),
     prisma.bankTransaction.findMany({
-      where: { orgId: org.id },
+      where: { orgId: org.id, txnDate: { gte: startOf3rdLastMonth } },
       include: { payee: true },
     }),
   ])
@@ -194,8 +196,7 @@ async function getDashboardData() {
     if (!monthsMap[month]) {
       monthsMap[month] = { revenue: 0, adSpend: 0, shipping: 0 }
     }
-    const payee = t.payee
-    const category = t.category || (payee?.categoryConfirmed && payee?.category) || t.autoCategory || payee?.category || 'uncategorized'
+    const category = effectiveCategory(t).category ?? 'uncategorized'
     const amt = Number(t.amount)
 
     if (t.direction === 'credit' && category !== 'internal_transfer') {
