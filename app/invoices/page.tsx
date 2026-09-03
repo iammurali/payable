@@ -111,7 +111,7 @@ export default async function InvoicesPage({
               <tr key={inv.id} style={{ borderBottom: '1px solid var(--border3)' }}>
                 <td style={{ padding: '10px 16px' }}>
                   <Link href={`/invoices/${inv.id}`} style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
-                    {inv.number || '—'}
+                    {inv.number && inv.number.trim() ? inv.number : '(no number)'}
                   </Link>
                 </td>
                 <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text)' }}>
