@@ -98,7 +98,7 @@ function VendorSpendChart({ rows }: { rows: { id: string; name: string; total: n
                 width: `${Math.max(1.5, (r.total / max) * 100)}%`, height: 16, borderRadius: 4,
                 background: 'var(--brand)', opacity: 0.85, display: 'inline-block',
               }} />
-              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5, fontWeight: 600, color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
+              <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11.5, fontWeight: 600, color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
                 {inr(r.total)}
               </span>
             </span>
@@ -155,13 +155,13 @@ export default async function VendorsPage() {
                     {v.name}
                   </Link>
                 </td>
-                <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-muted)' }}>
+                <td style={{ padding: '10px 16px', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--text-muted)' }}>
                   {v.gstin ?? '—'}
                 </td>
                 <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>
                   {v.accountCount} account{v.accountCount !== 1 ? 's' : ''}
                 </td>
-                <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: v.outstanding > 0 ? 'var(--text)' : 'var(--text-muted)' }}>
+                <td style={{ padding: '10px 16px', fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 700, color: v.outstanding > 0 ? 'var(--text)' : 'var(--text-muted)' }}>
                   {inr(v.outstanding)}
                 </td>
                 <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>

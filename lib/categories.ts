@@ -53,7 +53,7 @@ export const CATEGORY_COLORS: Record<string, { color: string; bg: string }> = {
 // Users can create their own categories (e.g. "packaging", "rent"). A custom
 // category is any lowercase snake_case slug; built-ins get curated labels/colors,
 // customs get derived ones.
-const CUSTOM_KEY_RE = /^[a-z0-9][a-z0-9_]{1,39}$/
+const CUSTOM_KEY_RE = /^[a-z0-9][a-z0-9_]{0,39}$/
 
 export function isValidCategory(value: string): boolean {
   return value in CATEGORY_LABELS || CUSTOM_KEY_RE.test(value)

@@ -34,17 +34,51 @@ afterPack: desktop/after-pack.js
 
 npmRebuild: false
 
+# OTA updates (electron-updater) publish here. GitHub Releases is free and the
+# repo already exists — electron-builder uploads installers + the latest.yml/
+# latest-mac.yml manifests electron-updater reads to know a new version exists.
+# Publishing requires a GH_TOKEN env var with repo scope; nothing publishes
+# just from having this config present (see `npm run desktop:publish`).
+#
+# `desktop:publish` only builds/publishes --win, since users are Windows-only
+# and unsigned NSIS updates install fine (just SmartScreen friction on first
+# run). macOS here is dev-machine-only (`npm run desktop:build`, unpublished).
+#
+# macOS caveat: Squirrel.Mac (electron-updater's mac backend) verifies the code
+# signature of a downloaded update before installing it. This build is
+# unsigned (identity: null below), so on a real Mac the app WILL detect and
+# download an update but WILL FAIL to install it until it's signed with a real
+# Apple Developer ID (and ideally notarized). If macOS distribution to real
+# users is ever needed, get an Apple Developer ID, set `mac.identity` below to
+# that signing identity, add notarization (e.g. an `afterSign` hook via
+# @electron/notarize), and add `--mac` back to the `desktop:publish` script.
+publish:
+  provider: github
+  owner: iammurali
+  repo: payable
+
 mac:
   category: public.app-category.finance
+  icon: build/icon.icns
   target:
     - dmg
-  # Unsigned dev builds for now; ad-hoc signature is applied automatically on
-  # Apple Silicon. Set identity + notarize for distribution.
+    - zip
+  # Squirrel.Mac downloads the .zip to replace the app bundle — without it,
+  # electron-updater has nothing to fetch even though the dmg still works for
+  # a fresh manual install. Unsigned dev builds for now; ad-hoc signature is
+  # applied automatically on Apple Silicon. Set identity + notarize for
+  # distribution (see the OTA caveat above — this also gates auto-update).
   identity: null
 
 win:
+  icon: build/icon.ico
   target:
-    - nsis
+    - target: nsis
+      arch:
+        - x64
+  # embedded-postgres only ships win32 binaries for x64 (no windows-arm64
+  # package exists upstream) — building for arm64 would silently produce an
+  # installer that can never start its database on any real Windows machine.
 nsis:
   oneClick: true
   perMachine: false

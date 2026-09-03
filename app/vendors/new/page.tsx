@@ -100,7 +100,7 @@ export default function NewVendorPage() {
             </div>
             <div>
               <label style={labelStyle}>GSTIN</label>
-              <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value)} style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }} placeholder="27AABCA1234F1Z5" />
+              <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono', monospace" }} placeholder="27AABCA1234F1Z5" />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
@@ -147,11 +147,11 @@ export default function NewVendorPage() {
                 </div>
                 <div>
                   <label style={labelStyle}>Last 4 digits</label>
-                  <input type="text" value={acct.last4} onChange={(e) => updateAccount(idx, 'last4', e.target.value)} maxLength={4} style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }} placeholder="4521" />
+                  <input type="text" value={acct.last4} onChange={(e) => updateAccount(idx, 'last4', e.target.value)} maxLength={4} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono', monospace" }} placeholder="4521" />
                 </div>
                 <div>
                   <label style={labelStyle}>IFSC</label>
-                  <input type="text" value={acct.ifsc} onChange={(e) => updateAccount(idx, 'ifsc', e.target.value)} style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }} placeholder="HDFC0001234" />
+                  <input type="text" value={acct.ifsc} onChange={(e) => updateAccount(idx, 'ifsc', e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono', monospace" }} placeholder="HDFC0001234" />
                 </div>
                 <div>
                   <label style={labelStyle}>Nickname</label>

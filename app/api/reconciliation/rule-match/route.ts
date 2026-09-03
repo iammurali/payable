@@ -3,14 +3,17 @@ import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { effectiveCategory } from '@/lib/payees'
 import { labelFor } from '@/lib/categories'
-import { parseRule, AIUnavailableError } from '@/lib/gemini'
+import { parseRule, AIUnavailableError, AINotConfiguredError } from '@/lib/gemini'
 import { heuristicRule } from '@/lib/rule'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 // Turns a natural-language rule ("UPI payments of ₹40 are refunds") into a
 // deterministic filter and returns every matching transaction — unlike the AI
 // analyse pass, this is exact and uncapped, and applies at the transaction level
 // (not the payee), because a pattern targets specific transactions.
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
@@ -29,6 +32,7 @@ export async function POST(req: NextRequest) {
         rule = await parseRule(prompt)
       } catch (e) {
         if (e instanceof AIUnavailableError) return NextResponse.json({ error: e.message }, { status: 503 })
+        if (e instanceof AINotConfiguredError) return NextResponse.json({ error: e.message }, { status: 400 })
         throw e
       }
     }

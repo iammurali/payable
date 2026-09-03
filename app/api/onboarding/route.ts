@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 // First-run setup: create the org, the first user, and the company bank account
 // the whole app hangs off. Refuses to run if an org already exists so it can't
 // be used to silently create duplicates.
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const existing = await prisma.org.findFirst()
     if (existing) return NextResponse.json({ error: 'Already set up' }, { status: 409 })

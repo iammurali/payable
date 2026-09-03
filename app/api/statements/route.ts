@@ -7,6 +7,7 @@ import { autoCategory } from '@/lib/categorize'
 import { payeeKey } from '@/lib/payees'
 import { parse } from 'csv-parse/sync'
 import * as XLSX from 'xlsx'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 type RawRow = { date: Date; description: string; debitAmt: number; creditAmt: number }
 
@@ -97,6 +98,8 @@ function parseCsv(text: string): RawRow[] {
 }
 
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })

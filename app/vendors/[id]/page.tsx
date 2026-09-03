@@ -9,6 +9,7 @@ import { Chip } from '@/components/ui/Chip'
 import { InvoiceStatus } from '@/app/generated/prisma/client'
 import { RecordPaymentForm } from '@/components/vendor/RecordPaymentForm'
 import { AllocateControl } from '@/components/vendor/AllocateControl'
+import { GstinEditor } from '@/components/vendor/GstinEditor'
 
 type LedgerEntry = {
   id: string
@@ -25,7 +26,15 @@ type LedgerEntry = {
   unallocatedPaymentId: string | null
 }
 
-const mono = "'JetBrains Mono', monospace"
+const mono = "'IBM Plex Mono', monospace"
+
+const txnStateStyle: Record<string, { bg: string; color: string; label: string }> = {
+  confirmed: { bg: 'var(--success-bg)', color: 'var(--success-text)', label: 'Confirmed' },
+  suggested: { bg: 'var(--ext-review-bg)', color: 'var(--ext-review-color)', label: 'Suggested' },
+  searching: { bg: 'var(--warning-bg)', color: 'var(--warning-text)', label: 'Searching' },
+  unmatched: { bg: 'var(--chip-unpaid-bg)', color: 'var(--chip-unpaid-color)', label: 'Unmatched' },
+  ignored: { bg: 'var(--chip-unpaid-bg)', color: 'var(--text-muted2)', label: 'Ignored' },
+}
 
 function MonthlyChart({ months }: { months: { key: string; label: string; year: string; amount: number }[] }) {
   if (months.length === 0) return null
@@ -85,28 +94,39 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
     prisma.payee.findMany({ where: { vendorId: id } }),
   ])
 
-  // Unreconciled spend from linked payees — statement lines not yet confirmed
-  // into payments, so the monthly picture is complete without double counting.
-  const unconfirmedTxns = linkedPayees.length
+  // All bank debits reaching this vendor through its linked payee(s) — the full
+  // picture of money that moved, independent of whether it's been turned into a
+  // formal Payment record yet. Confirmed/ignored ones are already reflected as
+  // Payments in the ledger below; the rest are what the ledger alone would miss.
+  const payeeTxns = linkedPayees.length
     ? await prisma.bankTransaction.findMany({
         where: {
           payeeId: { in: linkedPayees.map((p) => p.id) },
           direction: 'debit',
-          matchState: { notIn: ['confirmed', 'ignored'] },
         },
-        select: { txnDate: true, amount: true },
+        orderBy: { txnDate: 'desc' },
       })
     : []
+  const unconfirmedTxns = payeeTxns.filter((t) => t.matchState !== 'confirmed' && t.matchState !== 'ignored')
 
   // Rollups (pending-review invoices are not liabilities yet)
   const realInvoices = vendor.invoices.filter((inv) => inv.status !== 'pending_review')
   const billed = realInvoices.reduce((s, inv) => s + Number(inv.total), 0)
   const paidTotal = payments.reduce((s, p) => s + Number(p.amount), 0)
   const balanceDue = billed - paidTotal
+  // Credit balance: payments never allocated to an invoice, plus the excess on
+  // invoices paid for more than their total — both are money owed back to us,
+  // and previously only the first half showed up anywhere on this page.
   const unallocated = payments.filter((p) => !p.invoiceId).reduce((s, p) => s + Number(p.amount), 0)
+  const overpaidOnInvoices = realInvoices.reduce((s, inv) => s + Math.max(0, Number(inv.amountPaid) - Number(inv.total)), 0)
+  const creditBalance = unallocated + overpaidOnInvoices
   const overdueAmount = vendor.invoices
     .filter((inv) => inv.status === 'overdue')
     .reduce((s, inv) => s + Number(inv.total - inv.amountPaid), 0)
+  // Categorized bank spend to this vendor that has no invoice behind it yet —
+  // real money paid out that the Billed/Paid/Balance cards above (invoice-only)
+  // don't reflect, so it needs its own line rather than looking like ₹0 activity.
+  const uninvoicedSpend = unconfirmedTxns.reduce((s, t) => s + Number(t.amount), 0)
 
   // Ledger: invoices post as debits, payments as credits, running balance
   const entries: LedgerEntry[] = [
@@ -176,10 +196,13 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
   const summaryCards = [
     { label: 'Billed', value: inr(billed), color: 'var(--text)' },
-    { label: 'Paid', value: inr(paidTotal), color: '#2a7a48' },
+    { label: 'Paid', value: inr(paidTotal), color: '#1f8a5f' },
     { label: 'Balance due', value: inr(balanceDue), color: 'var(--text)' },
     { label: 'Overdue', value: inr(overdueAmount), color: overdueAmount > 0 ? 'var(--danger-text)' : 'var(--text)' },
-    { label: 'Unallocated credit', value: inr(unallocated), color: unallocated > 0 ? '#6b4bc4' : 'var(--text)' },
+    { label: 'Credit balance', value: inr(creditBalance), color: creditBalance > 0 ? '#6b4bc4' : 'var(--text)' },
+    ...(uninvoicedSpend > 0
+      ? [{ label: 'Uninvoiced bank spend', value: inr(uninvoicedSpend), color: '#b5760f' }]
+      : []),
   ]
 
   return (
@@ -189,9 +212,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
           <Link href="/vendors" style={{ fontSize: 12.5, color: 'var(--text-muted)', textDecoration: 'none' }}>← Vendors</Link>
           <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: '6px 0 0' }}>{vendor.name}</h1>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-            {vendor.gstin && (
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontFamily: mono }}>GSTIN: {vendor.gstin}</span>
-            )}
+            <GstinEditor vendorId={vendor.id} gstin={vendor.gstin} />
             {linkedPayees.map((p) => (
               <span key={p.id} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: '#f1edfb', color: '#6b4bc4', fontWeight: 600 }}>
                 Payee: {p.upiId ?? p.name}
@@ -256,11 +277,11 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                         {e.kind === 'payment' && (
                           <span style={{ marginLeft: 8, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                             {e.bankLinked ? (
-                              <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 99, background: '#e9f6ee', color: '#2a7a48', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                              <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 99, background: '#e6f4ee', color: '#1f8a5f', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                 ✓ Bank{e.bankDate ? ` · ${formatDate(e.bankDate)}` : ''}
                               </span>
                             ) : (
-                              <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 99, background: '#fdf2e3', color: '#9a6212', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                              <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 99, background: '#faf1de', color: '#b5760f', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                 Not in statement yet
                               </span>
                             )}
@@ -273,7 +294,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                       <td style={{ padding: '9px 16px', textAlign: 'right', fontFamily: mono, fontSize: 12.5, color: 'var(--text)' }}>
                         {e.billed > 0 ? inr(e.billed) : ''}
                       </td>
-                      <td style={{ padding: '9px 16px', textAlign: 'right', fontFamily: mono, fontSize: 12.5, color: '#2a7a48' }}>
+                      <td style={{ padding: '9px 16px', textAlign: 'right', fontFamily: mono, fontSize: 12.5, color: '#1f8a5f' }}>
                         {e.paid > 0 ? inr(e.paid) : ''}
                       </td>
                       <td style={{ padding: '9px 16px', textAlign: 'right', fontFamily: mono, fontSize: 12.5, fontWeight: 600, color: e.balance < 0 ? '#6b4bc4' : 'var(--text)' }}>
@@ -298,6 +319,50 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
             </div>
           </div>
 
+          {linkedPayees.length > 0 && (
+            <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>
+              <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Bank Transactions</span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Every debit reaching this vendor via its linked payee — confirmed ones are also in the ledger above
+                </span>
+              </div>
+              <div style={{ overflowX: 'auto', maxHeight: 360, overflowY: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--surface2)' }}>
+                      {['Date', 'Description', 'Amount', 'State'].map((h, i) => (
+                        <th key={h} style={{ padding: '8px 16px', textAlign: i === 2 ? 'right' : 'left', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border3)', whiteSpace: 'nowrap', position: 'sticky', top: 0, background: 'var(--surface2)' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payeeTxns.length === 0 && (
+                      <tr><td colSpan={4} style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>No bank transactions yet.</td></tr>
+                    )}
+                    {payeeTxns.map((t) => {
+                      const s = txnStateStyle[t.matchState] ?? txnStateStyle.unmatched
+                      return (
+                        <tr key={t.id} style={{ borderBottom: '1px solid var(--border3)' }}>
+                          <td style={{ padding: '8px 16px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{formatDate(t.txnDate)}</td>
+                          <td style={{ padding: '8px 16px', fontSize: 12, color: 'var(--text-mid)', fontFamily: mono, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {t.partyName ?? t.description}
+                          </td>
+                          <td style={{ padding: '8px 16px', textAlign: 'right', fontFamily: mono, fontSize: 12.5, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+                            {inr(Number(t.amount))}
+                          </td>
+                          <td style={{ padding: '8px 16px' }}>
+                            <span style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color, whiteSpace: 'nowrap' }}>{s.label}</span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', overflow: 'hidden' }}>
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border3)' }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Invoices</span>
@@ -317,7 +382,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                 {vendor.invoices.map((inv) => (
                   <tr key={inv.id} style={{ borderBottom: '1px solid var(--border3)' }}>
                     <td style={{ padding: '9px 16px' }}>
-                      <Link href={`/invoices/${inv.id}`} style={{ fontFamily: mono, fontSize: 12.5, color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>{inv.number}</Link>
+                      <Link href={`/invoices/${inv.id}`} style={{ fontFamily: mono, fontSize: 12.5, color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>{inv.number || '—'}</Link>
                     </td>
                     <td style={{ padding: '9px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{formatDate(inv.issueDate)}</td>
                     <td style={{ padding: '9px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{inv.dueDate ? formatDate(inv.dueDate) : '—'}</td>

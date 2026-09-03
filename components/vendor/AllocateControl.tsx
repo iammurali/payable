@@ -44,7 +44,7 @@ export function AllocateControl({ paymentId, openInvoices }: { paymentId: string
         {openInvoices.map((inv) => <option key={inv.id} value={inv.id}>{inv.label}</option>)}
       </select>
       <button onClick={allocate} disabled={!invoiceId || busy}
-        style={{ padding: '3px 10px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 5, cursor: 'pointer', fontSize: 11.5, fontWeight: 600 }}>
+        style={{ padding: '3px 10px', background: '#e6f4ee', color: '#1f8a5f', border: '1px solid #bfe4d3', borderRadius: 5, cursor: 'pointer', fontSize: 11.5, fontWeight: 600 }}>
         {busy ? '…' : 'Apply'}
       </button>
       <button onClick={() => setPicking(false)} disabled={busy}

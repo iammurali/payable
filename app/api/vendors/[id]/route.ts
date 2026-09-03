@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { getDefaultOrg } from '@/lib/org'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -62,6 +64,45 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         status: inv.status,
       })),
     })
+  } catch (e) {
+    console.error(e)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+// Currently only GSTIN is editable here — added so an invoice can be flagged
+// as an ITC risk (Finance Overview) with an actual way to fix it, rather than
+// a dead end (vendor GSTIN could previously only be set at creation time).
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
+  try {
+    const org = await getDefaultOrg()
+    if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
+    const { id } = await params
+
+    const body = await req.json().catch(() => ({}))
+    if (typeof body?.gstin !== 'string') {
+      return NextResponse.json({ error: 'gstin is required' }, { status: 400 })
+    }
+    const gstin = body.gstin.trim().toUpperCase() || null
+
+    const vendor = await prisma.vendor.findFirst({ where: { id, orgId: org.id } })
+    if (!vendor) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    const updated = await prisma.vendor.update({ where: { id }, data: { gstin } })
+
+    await prisma.auditEvent.create({
+      data: {
+        orgId: org.id,
+        kind: 'vendor',
+        entityType: 'vendor',
+        entityId: vendor.id,
+        message: gstin ? `GSTIN set for ${vendor.name}` : `GSTIN cleared for ${vendor.name}`,
+      },
+    })
+
+    return NextResponse.json({ id: updated.id, gstin: updated.gstin })
   } catch (e) {
     console.error(e)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

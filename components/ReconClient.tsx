@@ -92,11 +92,11 @@ type PayeeRow = {
 // ─── Small shared bits ───────────────────────────────────────────────────────
 
 const matchStateLabels: Record<string, { bg: string; color: string; label: string }> = {
-  confirmed: { bg: '#e9f6ee', color: '#2a7a48', label: 'Confirmed' },
-  suggested: { bg: '#eef2fd', color: '#2a5fd0', label: 'Suggested' },
-  searching: { bg: '#fdf2e3', color: '#9a6212', label: 'Searching' },
-  unmatched: { bg: '#f1f2f5', color: '#646b75', label: 'Unmatched' },
-  ignored: { bg: '#f1f2f5', color: '#9aa0aa', label: 'Ignored' },
+  confirmed: { bg: 'var(--success-bg)', color: 'var(--success-text)', label: 'Confirmed' },
+  suggested: { bg: 'var(--ext-review-bg)', color: 'var(--ext-review-color)', label: 'Suggested' },
+  searching: { bg: 'var(--warning-bg)', color: 'var(--warning-text)', label: 'Searching' },
+  unmatched: { bg: 'var(--chip-unpaid-bg)', color: 'var(--chip-unpaid-color)', label: 'Unmatched' },
+  ignored: { bg: 'var(--chip-unpaid-bg)', color: 'var(--text-muted2)', label: 'Ignored' },
 }
 
 function CategoryChip({ category }: { category: string | null }) {
@@ -117,12 +117,16 @@ function CategorySelect({
   options,
   customs = [],
   disabled,
+  placeholder,
+  style,
 }: {
   value: string
   onChange: (v: string) => void
   options: string[]
   customs?: string[]
   disabled?: boolean
+  placeholder?: string
+  style?: React.CSSProperties
 }) {
   const [adding, setAdding] = useState(false)
   const [newLabel, setNewLabel] = useState('')
@@ -141,7 +145,7 @@ function CategorySelect({
           style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--brand)', background: 'var(--surface)', color: 'var(--text)', width: 140 }}
         />
         <button disabled={!slug} onClick={() => { onChange(slug); setAdding(false) }}
-          style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 600, borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', cursor: 'pointer' }}>
+          style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 600, borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', cursor: slug ? 'pointer' : 'default', opacity: slug ? 1 : 0.5 }}>
           Add
         </button>
         <button onClick={() => setAdding(false)}
@@ -162,10 +166,12 @@ function CategorySelect({
       }}
       style={{
         padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)',
-        background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer',
+        background: 'var(--surface)', color: value ? 'var(--text)' : 'var(--text-muted)', cursor: 'pointer',
+        ...style,
       }}
     >
-      {!known.has(value) && <option value={value}>{labelFor(value)}</option>}
+      {placeholder && !value && <option value="">{placeholder}</option>}
+      {value && !known.has(value) && <option value={value}>{labelFor(value)}</option>}
       {options.map((c) => (
         <option key={c} value={c}>{labelFor(c)}</option>
       ))}
@@ -211,7 +217,7 @@ function MatchCardRow({
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{card.ref} · {card.date}</div>
         <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {s.type === 'payment' ? (
-            <span style={{ color: '#6b4bc4', fontWeight: 600 }}>Recorded payment</span>
+            <span style={{ color: 'var(--purple-text)', fontWeight: 600 }}>Recorded payment</span>
           ) : (
             <span style={{ color: 'var(--brand)', fontWeight: 600 }}>{s.invoiceNumber}</span>
           )}
@@ -219,12 +225,12 @@ function MatchCardRow({
           {s.reason && <span style={{ color: 'var(--text-muted)' }}>· {s.reason}</span>}
         </div>
       </div>
-      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+      <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
         {inr(card.amount)}
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
         <button onClick={onConfirm} disabled={busy}
-          style={{ padding: '5px 12px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+          style={{ padding: '5px 12px', background: 'var(--success-bg)', color: 'var(--success-text)', border: '1px solid var(--success-border)', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
           {s.type === 'payment' ? 'Link payment' : isPartial ? 'Confirm partial' : 'Confirm'}
         </button>
         <button onClick={onReject} disabled={busy}
@@ -265,6 +271,16 @@ function NeedsGroupRow({
   const [addingVendor, setAddingVendor] = useState(false)
   const [newVendorName, setNewVendorName] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'failed'>('idle')
+  // Tracks the last value actually persisted to the server, so the UI can tell
+  // the difference between "confirmed" and "edited since, not saved yet" —
+  // without this, a picked-then-forgotten category silently looks saved.
+  const [committed, setCommitted] = useState<{ category: string; vendorId: string; always: boolean } | null>(
+    grp.ruleConfirmed ? { category: grp.suggestedCategory, vendorId: grp.vendorId ?? '', always: true } : null
+  )
+
+  const dirty = !committed || committed.category !== category || committed.vendorId !== vendorId || committed.always !== always
+  const committedRuled = !!committed
+  const showSavedPill = committedRuled && !dirty
 
   async function save() {
     if (busy) return
@@ -273,6 +289,7 @@ function NeedsGroupRow({
     try {
       const ok = await onSaveCategory(grp, category, always, vendorId || null)
       setSaveState(ok ? 'saved' : 'failed')
+      if (ok) setCommitted({ category, vendorId, always })
       // Vendor-payment groups stay on screen until their payments are matched
       // to invoices — open the txn list so the next step is obvious.
       if (ok && category === 'vendor_payment') setExpanded(true)
@@ -288,11 +305,10 @@ function NeedsGroupRow({
     } finally { setBusy(false) }
   }
 
-  const ruled = grp.ruleConfirmed || saveState === 'saved'
-
   return (
     <div style={{
-      background: 'var(--surface)', borderRadius: 10, border: `1px solid ${ruled ? '#c3e6d0' : '#f0dcb8'}`,
+      background: 'var(--surface)', borderRadius: 10,
+      border: `1px solid ${showSavedPill ? 'var(--success-border)' : dirty && committedRuled ? 'var(--brand-border)' : 'var(--warning-border)'}`,
       padding: '11px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.06)', opacity: busy ? 0.6 : 1,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -305,23 +321,28 @@ function NeedsGroupRow({
         <div style={{ flex: 1, minWidth: 180 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {grp.name}
-            {ruled && (
-              <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 10.5, fontWeight: 600, background: '#e9f6ee', color: '#2a7a48', whiteSpace: 'nowrap' }}>
+            {showSavedPill && (
+              <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 10.5, fontWeight: 600, background: 'var(--success-bg)', color: 'var(--success-text)', whiteSpace: 'nowrap' }}>
                 ✓ rule saved
+              </span>
+            )}
+            {dirty && committedRuled && (
+              <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 10.5, fontWeight: 600, background: 'var(--brand-tint)', color: 'var(--brand)', whiteSpace: 'nowrap' }}>
+                ● unsaved change
               </span>
             )}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
             {grp.sub ? grp.sub + ' · ' : ''}{grp.count} txn{grp.count !== 1 ? 's' : ''} · last {grp.lastDate}
-            {ruled && ' · awaiting invoice match'}
+            {showSavedPill && ' · awaiting invoice match'}
           </div>
         </div>
-        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+        <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
           {inr(grp.total)}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CategorySelect value={category} onChange={setCategory} options={DEBIT_CATEGORIES} customs={customs} disabled={busy} />
-          {category === 'vendor_payment' && grp.payeeId && (
+          <CategorySelect value={category} onChange={(v) => { setCategory(v); setSaveState('idle') }} options={DEBIT_CATEGORIES} customs={customs} disabled={busy} />
+          {category === 'vendor_payment' && (
             addingVendor ? (
               <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
                 <input autoFocus value={newVendorName} onChange={(e) => setNewVendorName(e.target.value)}
@@ -341,7 +362,7 @@ function NeedsGroupRow({
               <select value={vendorId} disabled={busy}
                 onChange={(e) => {
                   if (e.target.value === '__new__') { setNewVendorName(grp.name); setAddingVendor(true) }
-                  else setVendorId(e.target.value)
+                  else { setVendorId(e.target.value); setSaveState('idle') }
                 }}
                 style={{ padding: '4px 8px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: vendorId ? 'var(--text)' : 'var(--text-muted)', cursor: 'pointer', maxWidth: 170 }}>
                 <option value="">Link vendor…</option>
@@ -352,23 +373,24 @@ function NeedsGroupRow({
           )}
           {grp.payeeId && (
             <label style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-              <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} style={{ cursor: 'pointer' }} />
+              <input type="checkbox" checked={always} onChange={(e) => { setAlways(e.target.checked); setSaveState('idle') }} style={{ cursor: 'pointer' }} />
               Always
             </label>
           )}
           <button onClick={save} disabled={busy}
             style={{
-              padding: '5px 12px', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600,
-              background: saveState === 'saved' ? '#e9f6ee' : 'var(--brand)',
-              color: saveState === 'saved' ? '#2a7a48' : '#fff',
+              padding: '5px 12px', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 600,
+              cursor: busy ? 'default' : 'pointer',
+              background: showSavedPill ? 'var(--success-bg)' : 'var(--brand)',
+              color: showSavedPill ? 'var(--success-text)' : '#fff',
             }}>
-            {busy ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : ruled ? 'Update' : 'Save'}
+            {busy ? 'Saving…' : showSavedPill ? '✓ Saved' : committedRuled ? 'Update' : 'Save'}
           </button>
         </div>
       </div>
 
       {saveState === 'saved' && category === 'vendor_payment' && (
-        <div style={{ marginTop: 8, fontSize: 12, color: '#2a7a48', background: '#e9f6ee', border: '1px solid #c3e6d0', borderRadius: 7, padding: '6px 10px' }}>
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--success-text)', background: 'var(--success-bg)', border: '1px solid var(--success-border)', borderRadius: 7, padding: '6px 10px' }}>
           Rule saved{always ? ' for all future statements' : ''}{vendorId ? ' and vendor linked' : ''}. Vendor payments stay here until each
           transaction is matched to an invoice below — that&apos;s what moves them into the vendor ledger.
         </div>
@@ -384,11 +406,11 @@ function NeedsGroupRow({
           {grp.txns.map((t) => (
             <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '5px 0 5px 24px', fontSize: 12, flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--text-muted)', minWidth: 74 }}>{t.date}</span>
-              <span style={{ flex: 1, color: 'var(--text-mid)', minWidth: 220, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.5, wordBreak: 'break-all' }}>
+              <span style={{ flex: 1, color: 'var(--text-mid)', minWidth: 220, fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, lineHeight: 1.5, wordBreak: 'break-all' }}>
                 {t.description}
               </span>
               {t.lowHint && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>maybe {t.lowHint}</span>}
-              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, color: 'var(--text)' }}>{inr(t.amount)}</span>
+              <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, color: 'var(--text)' }}>{inr(t.amount)}</span>
               {pickFor === t.id ? (
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <select value={pickInvoice} onChange={(e) => setPickInvoice(e.target.value)}
@@ -398,7 +420,7 @@ function NeedsGroupRow({
                   </select>
                   <button disabled={!pickInvoice || busy}
                     onClick={async () => { setBusy(true); try { await onMatchInvoice(t.id, pickInvoice) } finally { setBusy(false); setPickFor(null) } }}
-                    style={{ padding: '3px 10px', background: '#e9f6ee', color: '#2a7a48', border: '1px solid #c3e6d0', borderRadius: 5, cursor: 'pointer', fontSize: 11.5, fontWeight: 600 }}>
+                    style={{ padding: '3px 10px', background: 'var(--success-bg)', color: 'var(--success-text)', border: '1px solid var(--success-border)', borderRadius: 5, cursor: 'pointer', fontSize: 11.5, fontWeight: 600 }}>
                     Match
                   </button>
                   <button onClick={() => setPickFor(null)}
@@ -446,7 +468,11 @@ export function ReconClient({
   const [needsLimit, setNeedsLimit] = useState(30)
   const [ruledLimit, setRuledLimit] = useState(30)
   const [autoOpen, setAutoOpen] = useState(false)
+  const [ruledOpen, setRuledOpen] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
+  const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set())
+  const [bulkCategory, setBulkCategory] = useState<string>('')
+  const [bulkConfirming, setBulkConfirming] = useState(false)
   const [customs, setCustoms] = useState<string[]>([])
   // Vendors created inline, merged over the server list — never replaced by a
   // stale server prop, so a just-created vendor can't vanish from pickers.
@@ -482,12 +508,38 @@ export function ReconClient({
     setHiddenMatches(new Set())
     setHiddenGroups(new Set())
     setResolvedDelta(0)
+    setSelectedGroups(new Set())
   }, [matches, needsGroups])
 
   const visibleMatches = matches.filter((m) => !hiddenMatches.has(m.id))
   const visibleNeeds = needsGroups.filter((g) => !hiddenGroups.has(g.key))
   const pendingNeeds = visibleNeeds.filter((g) => !g.ruleConfirmed)
   const ruledNeeds = visibleNeeds.filter((g) => g.ruleConfirmed)
+  const selectedPending = pendingNeeds.filter((g) => selectedGroups.has(g.key))
+  const selectedTotal = selectedPending.reduce((s, g) => s + g.total, 0)
+
+  function toggleGroupSelected(key: string) {
+    setSelectedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  async function confirmBulkCategory() {
+    if (!bulkCategory || selectedPending.length === 0) return
+    setBulkConfirming(true)
+    try {
+      for (const grp of selectedPending) {
+        await saveGroupCategory(grp, bulkCategory, true, grp.vendorId ?? null)
+      }
+      setSelectedGroups(new Set())
+      setBulkCategory('')
+    } finally {
+      setBulkConfirming(false)
+    }
+  }
   const resolved = Math.min(stats.resolvedDebits + resolvedDelta, stats.totalDebits)
   const pct = stats.totalDebits > 0 ? Math.round((resolved / stats.totalDebits) * 100) : 0
 
@@ -527,7 +579,9 @@ export function ReconClient({
         const res = await fetch(`/api/transactions/${t.id}/category`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ category, applyToPayee: false }),
+          // No payee to carry a vendor link — let the API provision one for
+          // this single transaction so "link vendor" isn't a dead end.
+          body: JSON.stringify({ category, applyToPayee: false, ...(grp.payeeId ? {} : { vendorId }) }),
         })
         if (!res.ok) return false
       }
@@ -570,6 +624,10 @@ export function ReconClient({
   }
 
   const pendingHigh = visibleMatches.filter((m) => m.suggestion.confidence === 'high').length
+  // What actually needs a human right now — excludes rows already categorised
+  // and merely waiting on an invoice to show up, which can linger indefinitely
+  // and shouldn't read as unfinished work.
+  const needsReviewCount = visibleMatches.length + pendingNeeds.length
 
   const tabs = [
     { key: 'review' as const, label: `Review (${visibleMatches.length + visibleNeeds.length})` },
@@ -595,25 +653,63 @@ export function ReconClient({
 
       {tab === 'review' && (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 12, flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                <span style={{ color: 'var(--text)', fontWeight: 600 }}>{resolved.toLocaleString('en-IN')}</span>
-                {` of ${stats.totalDebits.toLocaleString('en-IN')} payments resolved · ${stats.creditCount.toLocaleString('en-IN')} receipts in (${inr(stats.creditAmount)})`}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, gap: 16, flexWrap: 'wrap',
+            background: needsReviewCount === 0 ? 'var(--success-bg)' : 'var(--surface)',
+            border: `1px solid ${needsReviewCount === 0 ? 'var(--success-border)' : 'var(--border)'}`,
+            borderRadius: 12, padding: '16px 20px',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+              {needsReviewCount === 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 38, height: 38, borderRadius: '50%', background: 'var(--success-text)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                  }}>
+                    <svg width="18" height="18" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8.5l3 3 7-7" stroke="var(--success-bg)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--success-text)', lineHeight: 1.2 }}>All caught up</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-mid)', marginTop: 2 }}>Nothing needs your review right now</div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--text)', lineHeight: 1.2 }}>
+                    {needsReviewCount.toLocaleString('en-IN')} {needsReviewCount === 1 ? 'item needs' : 'items need'} your review
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                    {visibleMatches.length > 0 && `${visibleMatches.length} match${visibleMatches.length !== 1 ? 'es' : ''} to confirm`}
+                    {visibleMatches.length > 0 && pendingNeeds.length > 0 && ' · '}
+                    {pendingNeeds.length > 0 && `${pendingNeeds.length} payee${pendingNeeds.length !== 1 ? 's' : ''} to categorise`}
+                  </div>
+                </div>
+              )}
+              <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: 20, fontSize: 12.5, color: 'var(--text-mid)' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{pct}%</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>of all payments resolved</span>
+                </div>
+                <div style={{ marginTop: 6, height: 5, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', width: 160 }}>
+                  <div style={{ height: '100%', borderRadius: 99, background: 'var(--success-text)', width: pct + '%', transition: 'width 0.3s' }} />
+                </div>
               </div>
-              <div style={{ marginTop: 8, height: 6, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', width: 320 }}>
-                <div style={{ height: '100%', borderRadius: 99, background: '#2a7a48', width: pct + '%', transition: 'width 0.3s' }} />
+              <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: 20, fontSize: 12.5, color: 'var(--text-mid)' }}>
+                <div style={{ fontWeight: 600, color: 'var(--text)' }}>{inr(stats.creditAmount)}</div>
+                <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>{stats.creditCount.toLocaleString('en-IN')} receipts in</div>
               </div>
             </div>
             {pendingHigh > 0 && (
               <button onClick={confirmAllHigh} disabled={bulkLoading}
-                style={{ padding: '7px 16px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 12.5 }}>
+                style={{ padding: '8px 16px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 600, fontSize: 12.5, whiteSpace: 'nowrap' }}>
                 {bulkLoading ? 'Confirming…' : `Confirm ${pendingHigh} high confidence`}
               </button>
             )}
           </div>
 
-          {(pendingNeeds.length > 0 || ruledNeeds.length > 0) && <AIAnalysePanel />}
+          {pendingNeeds.length > 0 && <AIAnalysePanel />}
 
           {visibleMatches.length > 0 && (
             <div style={{ marginBottom: 22 }}>
@@ -638,9 +734,20 @@ export function ReconClient({
               <div style={sectionTitle}>Needs a category or invoice · {pendingNeeds.reduce((s, g) => s + g.count, 0)} txns across {pendingNeeds.length} payees</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {pendingNeeds.slice(0, needsLimit).map((grp) => (
-                  <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
-                    vendors={vendorList} customs={customs}
-                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
+                  <div key={grp.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedGroups.has(grp.key)}
+                      onChange={() => toggleGroupSelected(grp.key)}
+                      style={{ marginTop: 15, cursor: 'pointer', flexShrink: 0 }}
+                      aria-label={`Select ${grp.name} for bulk categorisation`}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <NeedsGroupRow grp={grp} openInvoices={openInvoices}
+                        vendors={vendorList} customs={customs}
+                        onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
+                    </div>
+                  </div>
                 ))}
               </div>
               {pendingNeeds.length > needsLimit && (
@@ -654,34 +761,34 @@ export function ReconClient({
 
           {ruledNeeds.length > 0 && (
             <div style={{ marginBottom: 22 }}>
-              <div style={sectionTitle}>
-                Rule saved — awaiting invoice match · {ruledNeeds.reduce((s, g) => s + g.count, 0)} txns across {ruledNeeds.length} payees
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '-4px 0 8px' }}>
-                You&apos;ve already categorised these. Add their invoices (Upload Invoice) and match each payment to move it into the vendor ledger.
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {ruledNeeds.slice(0, ruledLimit).map((grp) => (
-                  <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
-                    vendors={vendorList} customs={customs}
-                    onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
-                ))}
-              </div>
-              {ruledNeeds.length > ruledLimit && (
-                <button onClick={() => setRuledLimit((n) => n + 50)}
-                  style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
-                  Show {Math.min(50, ruledNeeds.length - ruledLimit)} more
-                </button>
+              <button onClick={() => setRuledOpen(!ruledOpen)}
+                style={{ ...sectionTitle, background: 'none', border: 'none', cursor: 'pointer', padding: 0, width: '100%' }}>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: ruledOpen ? 'rotate(90deg)' : 'none', transition: 'transform .15s', flexShrink: 0 }}>
+                  <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Waiting on invoices · {ruledNeeds.reduce((s, g) => s + g.count, 0)} txns across {ruledNeeds.length} payees
+                <span style={{ fontWeight: 400, color: 'var(--text-muted)', fontSize: 11.5, marginLeft: 2 }}>— already categorised, not your action item</span>
+              </button>
+              {ruledOpen && (
+                <>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '6px 0 8px' }}>
+                    Add their invoices (Upload Invoice) and match each payment to move it into the vendor ledger.
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {ruledNeeds.slice(0, ruledLimit).map((grp) => (
+                      <NeedsGroupRow key={grp.key} grp={grp} openInvoices={openInvoices}
+                        vendors={vendorList} customs={customs}
+                        onSaveCategory={saveGroupCategory} onMatchInvoice={matchInvoice} onCreateVendor={createVendor} />
+                    ))}
+                  </div>
+                  {ruledNeeds.length > ruledLimit && (
+                    <button onClick={() => setRuledLimit((n) => n + 50)}
+                      style={{ marginTop: 8, padding: '6px 14px', background: 'var(--surface2)', color: 'var(--text-mid)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+                      Show {Math.min(50, ruledNeeds.length - ruledLimit)} more
+                    </button>
+                  )}
+                </>
               )}
-            </div>
-          )}
-
-          {visibleMatches.length === 0 && visibleNeeds.length === 0 && (
-            <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', padding: '36px 24px', textAlign: 'center', marginBottom: 22 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#2a7a48' }}>All caught up</div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
-                Every payment in this statement is matched or categorised.
-              </div>
             </div>
           )}
 
@@ -698,9 +805,9 @@ export function ReconClient({
                 {stats.confirmedCount > 0 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderBottom: '1px solid var(--border3)', fontSize: 12.5 }}>
                     <span style={{ flex: 1, color: 'var(--text)' }}>Matched to invoices &amp; recorded payments</span>
-                    <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: '#e9f6ee', color: '#2a7a48' }}>Confirmed</span>
+                    <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: 'var(--success-bg)', color: 'var(--success-text)' }}>Confirmed</span>
                     <span style={{ color: 'var(--text-muted)' }}>{stats.confirmedCount} txns</span>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(stats.confirmedAmount)}</span>
+                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(stats.confirmedAmount)}</span>
                   </div>
                 )}
                 {autoRows.map((row) => (
@@ -708,7 +815,7 @@ export function ReconClient({
                     <span style={{ flex: 1, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
                     <CategoryChip category={row.category} />
                     <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{row.count} txn{row.count !== 1 ? 's' : ''}</span>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(row.total)}</span>
+                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: 'var(--text)', minWidth: 90, textAlign: 'right' }}>{inr(row.total)}</span>
                   </div>
                 ))}
                 {stats.ignoredCount > 0 && (
@@ -725,6 +832,46 @@ export function ReconClient({
               </div>
             )}
           </div>
+
+          {selectedGroups.size > 0 && (
+            <div
+              style={{
+                position: 'sticky', bottom: 16, marginTop: 18, background: 'var(--text)', color: 'var(--app-bg)',
+                borderRadius: 12, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 14,
+                boxShadow: '0 8px 24px rgba(0,0,0,.25)', flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontWeight: 600, fontSize: 13 }}>
+                {selectedPending.length} selected
+              </span>
+              <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}>{inr(selectedTotal)}</span>
+              <CategorySelect
+                value={bulkCategory}
+                onChange={setBulkCategory}
+                options={DEBIT_CATEGORIES}
+                customs={customs}
+                placeholder="Categorise as…"
+                style={{ padding: '6px 10px', borderRadius: 7, border: 'none', fontSize: 12.5 }}
+              />
+              <button
+                onClick={confirmBulkCategory}
+                disabled={!bulkCategory || bulkConfirming}
+                style={{
+                  marginLeft: 'auto', padding: '7px 16px', background: 'var(--surface)', color: 'var(--text)',
+                  border: 'none', borderRadius: 7, fontWeight: 600, fontSize: 12.5,
+                  cursor: !bulkCategory || bulkConfirming ? 'default' : 'pointer', opacity: !bulkCategory || bulkConfirming ? 0.6 : 1,
+                }}
+              >
+                {bulkConfirming ? 'Confirming…' : bulkCategory ? `Confirm as ${labelFor(bulkCategory)}` : 'Confirm'}
+              </button>
+              <button
+                onClick={() => setSelectedGroups(new Set())}
+                style={{ background: 'none', border: 'none', color: 'var(--app-bg)', opacity: 0.7, fontSize: 12, cursor: 'pointer' }}
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -842,7 +989,7 @@ function AllTransactionsTab({ customs }: { customs: string[] }) {
                         {!t.categoryConfirmed && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>auto</span>}
                       </div>
                     </td>
-                    <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', color: t.direction === 'credit' ? '#2a7a48' : 'var(--text)' }}>
+                    <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', color: t.direction === 'credit' ? 'var(--success-text)' : 'var(--text)' }}>
                       {t.direction === 'credit' ? '+' : ''}{inr(t.amount)}
                     </td>
                     <td style={{ padding: '8px 14px' }}>
@@ -952,8 +1099,8 @@ function PayeesTab({ vendors, customs }: { vendors: VendorOption[]; customs: str
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
                     )}
                   </td>
-                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>{p.txnCount}</td>
-                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>{inr(p.total)}</td>
+                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>{p.txnCount}</td>
+                  <td style={{ padding: '9px 14px', textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>{inr(p.total)}</td>
                   <td style={{ padding: '9px 14px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{p.lastDate ?? '—'}</td>
                 </tr>
               ))}

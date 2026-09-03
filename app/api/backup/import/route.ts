@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { restoreBackupArchive } from '@/lib/backup'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const formData = await req.formData()
     const file = formData.get('file')

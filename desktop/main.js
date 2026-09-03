@@ -7,6 +7,7 @@ const { getFreePort } = require('./util')
 const { startPostgres } = require('./db')
 const { runMigrations } = require('./migrate')
 const { startNextServer } = require('./server')
+const { initAutoUpdater } = require('./updater')
 
 app.setName('Payable')
 
@@ -26,6 +27,7 @@ let nextChild = null
 let win = null
 let quitting = false
 let logStream = null
+let updater = null
 
 function makeLogger(dataDir) {
   const logDir = path.join(dataDir, 'logs')
@@ -36,17 +38,6 @@ function makeLogger(dataDir) {
     try { logStream.write(line + '\n') } catch {}
     console.log(line)
   }
-}
-
-// Prefer a key from user settings (packaged app); otherwise leave it to the
-// Next server's own .env (dev). Never inject an empty value — an empty env var
-// would shadow the .env key.
-function geminiKey(dataDir) {
-  try {
-    const s = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'))
-    if (s.geminiApiKey) return String(s.geminiApiKey)
-  } catch {}
-  return process.env.GEMINI_API_KEY || undefined
 }
 
 async function boot() {
@@ -62,6 +53,11 @@ async function boot() {
     show: true,
     backgroundColor: '#f7f7f8',
     title: 'Payable',
+    // In dev this points at the source PNG (the packaged app instead gets its
+    // icon from electron-builder's mac/win `icon:` config, baked into the
+    // bundle/exe itself) — without this, dev mode shows Electron's generic
+    // default icon in the Dock/taskbar.
+    icon: path.join(appRoot, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -83,15 +79,24 @@ async function boot() {
     await runMigrations({ appRoot, migrationsDir, databaseUrl: connectionString, log })
     log('Migrations applied')
 
+    // The Gemini key itself is NOT injected here — lib/settings.ts reads it
+    // straight from PAYABLE_DATA_DIR/settings.json (or falls back to env) inside
+    // the Next process on every call, so the Settings panel can change it live
+    // without restarting the app.
     const env = { DATABASE_URL: connectionString, PAYABLE_DATA_DIR: dataDir }
-    const key = geminiKey(dataDir)
-    if (key) env.GEMINI_API_KEY = key
 
     const nextPort = await getFreePort()
     nextChild = await startNextServer({ appRoot, isDev, port: nextPort, env, log })
     log(`Next ready on ${nextPort}`)
 
     await win.loadURL(`http://127.0.0.1:${nextPort}`)
+
+    // OTA updates — only in packaged builds. In dev there's no signed feed to
+    // check against and electron-updater expects a dev-app-update.yml it
+    // would otherwise complain about.
+    if (!isDev) {
+      updater = initAutoUpdater({ log, win })
+    }
   } catch (err) {
     log(`BOOT FAILED: ${err && err.stack ? err.stack : err}`)
     // Stop children BEFORE the modal dialog — it blocks until dismissed, and a
@@ -113,6 +118,11 @@ async function shutdown() {
 
 ipcMain.handle('app:version', () => app.getVersion())
 ipcMain.handle('app:reveal-data', () => shell.openPath(app.getPath('userData')))
+ipcMain.handle('update:check-now', async () => {
+  if (!updater) return { ok: false, reason: isDev ? 'dev-mode' : 'not-ready' }
+  await updater.checkNow()
+  return { ok: true }
+})
 
 app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }

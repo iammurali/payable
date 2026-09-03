@@ -5,6 +5,9 @@ import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
 import { extractFromPdfText, imageToText } from '@/lib/gemini'
 import { uploadFilePath } from '@/lib/paths'
+import { getGeminiApiKey } from '@/lib/settings'
+import { normalizeVendorName } from '@/lib/vendors'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,12 +29,14 @@ async function ensureText(ex: { rawText: string | null; fileType: string | null;
 }
 
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
 
-    if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 })
+    if (!getGeminiApiKey()) {
+      return NextResponse.json({ error: 'No Gemini API key is configured. Add one in Company Account → AI Settings.' }, { status: 400 })
     }
 
     const body = await req.json()
@@ -69,11 +74,26 @@ export async function POST(req: NextRequest) {
         const extraction = await extractFromPdfText(text)
         const { fields, flags } = extraction
 
-        const matchedVendor = fields.vendorName
+        let matchedVendor = fields.vendorName
           ? await prisma.vendor.findFirst({
               where: { orgId: org.id, name: { equals: fields.vendorName, mode: 'insensitive' }, active: true },
             })
           : null
+
+        // Fall back to a legal-suffix-stripped comparison so e.g. "Sri Sabari
+        // Packing Industry" matches an existing "Sri Sabari Packing" instead of
+        // silently fragmenting that vendor's spend history across two records.
+        if (!matchedVendor && fields.vendorName) {
+          const target = normalizeVendorName(fields.vendorName)
+          if (target) {
+            const candidates = await prisma.vendor.findMany({
+              where: { orgId: org.id, active: true },
+              select: { id: true, name: true },
+            })
+            const hit = candidates.find((v) => normalizeVendorName(v.name) === target)
+            if (hit) matchedVendor = await prisma.vendor.findUnique({ where: { id: hit.id } })
+          }
+        }
 
         let detectedBankAccount = null
         if (fields.bankDetails?.last4) {

@@ -198,7 +198,7 @@ export default function ExtractionsPage() {
                       {vendor ?? <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>Vendor not extracted yet</span>}
                     </span>
                     {invNum && (
-                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontFamily: "'JetBrains Mono', monospace", flexShrink: 0 }}>#{invNum}</span>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontFamily: "'IBM Plex Mono', monospace", flexShrink: 0 }}>#{invNum}</span>
                     )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -7,4 +7,5 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('payableDesktop', {
   version: () => ipcRenderer.invoke('app:version'),
   revealDataFolder: () => ipcRenderer.invoke('app:reveal-data'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check-now'),
 })

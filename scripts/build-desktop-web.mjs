@@ -29,4 +29,17 @@ if (existsSync(path.join(appRoot, 'public'))) {
 // prisma/ ships so the packaged migrator can read migration SQL at runtime.
 cpSync(path.join(appRoot, 'prisma'), path.join(standalone, 'prisma'), { recursive: true })
 
+// Next's output tracing follows static imports, but pdf-parse loads pdfjs-dist's
+// worker via a dynamic runtime path — the tracer misses it, so PDF invoice
+// extraction silently degrades (falls back with no text) in the packaged app.
+// Copy it in by hand, matching pdfjs-dist's own relative layout.
+const pdfWorkerSrc = path.join(appRoot, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.mjs')
+const pdfWorkerDest = path.join(standalone, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.mjs')
+if (existsSync(pdfWorkerSrc)) {
+  cpSync(pdfWorkerSrc, pdfWorkerDest)
+  console.log('==> copied pdfjs-dist worker (pdf.worker.mjs) into standalone bundle')
+} else {
+  console.warn('==> WARNING: pdfjs-dist worker not found at ' + pdfWorkerSrc + ' — PDF text extraction will fail in the packaged app')
+}
+
 console.log('==> standalone bundle ready at .next/standalone/')

@@ -49,3 +49,7 @@ next-env.d.ts
 .next/
 dist-desktop/
 public/uploads/
+
+# runtime-written settings (dev fallback data dir — see lib/paths.ts); the
+# packaged desktop app writes its own copy under PAYABLE_DATA_DIR instead
+public/settings.json

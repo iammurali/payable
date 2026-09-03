@@ -95,7 +95,7 @@ export function BackupManager() {
   }
 
   return (
-    <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '24px 28px', marginTop: 20 }}>
+    <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '24px 28px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
         <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--brand-tint)', color: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg width="18" height="18" fill="none" viewBox="0 0 18 18">
@@ -117,8 +117,8 @@ export function BackupManager() {
             borderRadius: 8,
             fontSize: 12.5,
             fontWeight: 500,
-            background: message.type === 'success' ? 'var(--success-bg, #e9f6ee)' : 'var(--danger-bg, #fcecec)',
-            color: message.type === 'success' ? 'var(--success-text, #2a7a48)' : 'var(--danger-text, #b3322b)',
+            background: message.type === 'success' ? 'var(--success-bg, #e6f4ee)' : 'var(--danger-bg, #fbeaea)',
+            color: message.type === 'success' ? 'var(--success-text, #1f8a5f)' : 'var(--danger-text, #c23b3b)',
             border: `1px solid ${message.type === 'success' ? 'rgba(42,122,72,0.2)' : 'rgba(179,50,43,0.2)'}`,
           }}
         >
@@ -129,7 +129,7 @@ export function BackupManager() {
       {restoreSummary && (
         <div style={{ marginBottom: 16, padding: '12px 16px', background: 'var(--surface2)', borderRadius: 8, border: '1px solid var(--border3)' }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>Restored Dataset Summary:</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, fontSize: 12, fontFamily: "'JetBrains Mono', monospace" }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, fontSize: 12, fontFamily: "'IBM Plex Mono', monospace" }}>
             <div>Vendors: <strong>{restoreSummary.vendors}</strong></div>
             <div>Invoices: <strong>{restoreSummary.invoices}</strong></div>
             <div>Statements: <strong>{restoreSummary.bankStatements}</strong></div>
@@ -253,7 +253,7 @@ export function BackupManager() {
               You are about to restore data from <strong>{selectedFile?.name}</strong>.
               <br />
               <br />
-              <strong style={{ color: 'var(--danger-text, #b3322b)' }}>Warning:</strong> This will replace all existing vendors, invoices, bank statements, and uploaded files on this system with the backup contents.
+              <strong style={{ color: 'var(--danger-text, #c23b3b)' }}>Warning:</strong> This will replace all existing vendors, invoices, bank statements, and uploaded files on this system with the backup contents.
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button
@@ -279,7 +279,7 @@ export function BackupManager() {
                 onClick={handleConfirmRestore}
                 style={{
                   padding: '8px 14px',
-                  background: 'var(--danger-text, #b3322b)',
+                  background: 'var(--danger-text, #c23b3b)',
                   color: '#fff',
                   border: 'none',
                   borderRadius: 6,

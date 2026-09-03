@@ -6,6 +6,7 @@ import { getDefaultOrg } from '@/lib/org'
 import { effectiveCategory, isResolved } from '@/lib/payees'
 import { ReconClient } from '@/components/ReconClient'
 import { StatementUploadForm } from '@/components/StatementUploadForm'
+import { RecurringSuggestions } from '@/components/RecurringSuggestions'
 import type { MatchCard, NeedsGroup, AutoRow, ReconStats, OpenInvoiceOption, VendorOption } from '@/components/ReconClient'
 
 async function getReconData() {
@@ -211,7 +212,7 @@ export default async function ReconciliationPage({
       {importedN !== null && (
         <div style={{
           marginBottom: 16, padding: '9px 14px', borderRadius: 8, fontSize: 12.5,
-          background: '#e9f6ee', border: '1px solid #c3e6d0', color: '#2a7a48',
+          background: 'var(--success-bg)', border: '1px solid var(--success-border)', color: 'var(--success-text)',
         }}>
           Statement imported: {importedN.toLocaleString('en-IN')} new transaction{importedN !== 1 ? 's' : ''}
           {skippedN > 0 && <> · {skippedN.toLocaleString('en-IN')} duplicate{skippedN !== 1 ? 's' : ''} skipped (already imported earlier)</>}
@@ -236,6 +237,8 @@ export default async function ReconciliationPage({
           </div>
         </div>
       ) : (
+        <>
+        <RecurringSuggestions />
         <ReconClient
           stats={data.stats}
           matches={data.matches}
@@ -244,6 +247,7 @@ export default async function ReconciliationPage({
           openInvoices={data.openInvoiceOptions}
           vendors={data.vendorOptions}
         />
+        </>
       )}
     </div>
   )

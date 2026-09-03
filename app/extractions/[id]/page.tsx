@@ -275,7 +275,7 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
                         ...inputStyle,
                         borderColor: f.lowConf ? 'var(--warning-text)' : undefined,
                         background: f.lowConf ? 'var(--warning-bg2)' : isReadonly ? 'var(--chip-unpaid-bg)' : 'var(--surface2)',
-                        fontFamily: f.type === 'number' ? "'JetBrains Mono', monospace" : 'inherit',
+                        fontFamily: f.type === 'number' ? "'IBM Plex Mono', monospace" : 'inherit',
                         color: isReadonly ? 'var(--text-muted)' : 'var(--text)',
                         paddingRight: f.lowConf ? 80 : undefined,
                       }}
@@ -304,8 +304,8 @@ export default function ExtractionReviewPage({ params }: { params: Promise<{ id:
                   {raw.lineItems.map((item, i) => (
                     <tr key={i}>
                       <td style={{ padding: '6px 6px', fontSize: 12 }}>{item.description}</td>
-                      <td style={{ padding: '6px 6px', fontSize: 12, fontFamily: "'JetBrains Mono', monospace" }}>{item.qty ?? '—'}</td>
-                      <td style={{ padding: '6px 6px', fontSize: 12, fontFamily: "'JetBrains Mono', monospace" }}>{inr(item.amount)}</td>
+                      <td style={{ padding: '6px 6px', fontSize: 12, fontFamily: "'IBM Plex Mono', monospace" }}>{item.qty ?? '—'}</td>
+                      <td style={{ padding: '6px 6px', fontSize: 12, fontFamily: "'IBM Plex Mono', monospace" }}>{inr(item.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

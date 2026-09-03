@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg } from '@/lib/org'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 export async function GET() {
   try {
@@ -47,6 +48,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })

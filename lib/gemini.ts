@@ -1,7 +1,5 @@
 import { GoogleGenerativeAI, type GenerativeModel, type GenerationConfig } from '@google/generative-ai'
-
-const genai = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
-const model = genai.getGenerativeModel({ model: 'gemini-2.5-flash-lite' })
+import { getGeminiApiKey } from './settings'
 
 // Categorisation runs many calls in parallel and flash-lite gets 503-throttled
 // under load, so it tries progressively more-available models on overload.
@@ -16,11 +14,26 @@ export class AIUnavailableError extends Error {
   constructor() { super('The AI service is busy right now. Please try again in a minute.') }
 }
 
+// Thrown instead of letting the SDK fail obscurely when no key has been set
+// yet (e.g. a fresh copy of the app handed to someone else) — callers can
+// catch this and point the user at the Settings panel.
+export class AINotConfiguredError extends Error {
+  constructor() { super('No Gemini API key is configured. Add one in Company Account → AI Settings.') }
+}
+
+// Built fresh per call — cheap (no connection setup) — so a key saved in the
+// Settings panel takes effect on the very next request, no server restart.
+function getModel(modelName: string, generationConfig?: GenerationConfig): GenerativeModel {
+  const key = getGeminiApiKey()
+  if (!key) throw new AINotConfiguredError()
+  return new GoogleGenerativeAI(key).getGenerativeModel({ model: modelName, generationConfig })
+}
+
 // Runs a prompt against the model chain with exponential backoff on overload.
 async function generateWithFallback(prompt: string, config?: GenerationConfig): Promise<string> {
   let lastErr: unknown
   for (const name of CATEGORISE_MODELS) {
-    const m: GenerativeModel = genai.getGenerativeModel({ model: name, generationConfig: config })
+    const m = getModel(name, config)
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await m.generateContent(prompt)
@@ -89,7 +102,7 @@ function parseGeminiJson(raw: string): ExtractionFields & { flags: ExtractionRes
 
 export async function extractFromPdfText(text: string): Promise<ExtractionResult> {
   const prompt = `${EXTRACTION_PROMPT}\n\nInvoice text:\n${text}`
-  const result = await model.generateContent(prompt)
+  const result = await getModel('gemini-2.5-flash-lite').generateContent(prompt)
   const raw = result.response.text()
   const parsed = parseGeminiJson(raw)
   const { flags, ...fields } = parsed
@@ -100,7 +113,7 @@ export async function extractFromImage(
   imageBuffer: Buffer,
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
 ): Promise<ExtractionResult> {
-  const result = await model.generateContent([
+  const result = await getModel('gemini-2.5-flash-lite').generateContent([
     EXTRACTION_PROMPT,
     { inlineData: { data: imageBuffer.toString('base64'), mimeType } },
   ])
@@ -281,8 +294,9 @@ Return ONLY JSON. Instruction: "${prompt.replace(/"/g, "'").slice(0, 400)}"`
     }
   } catch (e) {
     console.error('parseRule failed:', e)
-    // Distinguish "AI is rate-limited/down" (retryable) from "genuinely couldn't
-    // parse" (rephrase) so the caller can show the right message.
+    // Distinguish "no key set up", "AI is rate-limited/down" (both retryable
+    // after the user acts) from "genuinely couldn't parse" (rephrase).
+    if (e instanceof AINotConfiguredError) throw e
     if (isOverloaded(e)) throw new AIUnavailableError()
     return null
   }
@@ -294,7 +308,7 @@ export async function imageToText(
   imageBuffer: Buffer,
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
 ): Promise<string> {
-  const result = await model.generateContent([
+  const result = await getModel('gemini-2.5-flash-lite').generateContent([
     'Extract all text from this invoice image exactly as it appears, preserving line structure. Return only the raw text, no commentary.',
     { inlineData: { data: imageBuffer.toString('base64'), mimeType } },
   ])

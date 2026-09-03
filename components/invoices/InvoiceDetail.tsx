@@ -108,7 +108,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
         <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '20px 24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
             <div>
-              <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{invoice.number}</div>
+              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{invoice.number}</div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>{invoice.vendor.name}</div>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -166,7 +166,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                     type={f.type}
                     value={form[f.key as keyof typeof form]}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                    style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13, background: 'var(--surface2)', color: 'var(--text)', outline: 'none', fontFamily: f.type === 'number' ? "'JetBrains Mono', monospace" : 'inherit' }}
+                    style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13, background: 'var(--surface2)', color: 'var(--text)', outline: 'none', fontFamily: f.type === 'number' ? "'IBM Plex Mono', monospace" : 'inherit' }}
                   />
                 </div>
               ))}
@@ -189,7 +189,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
           ) : (
             <div>
               {field('Vendor', <a href={`/vendors/${invoice.vendor.id}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>{invoice.vendor.name}</a>)}
-              {invoice.vendor.gstin && field('GSTIN', <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{invoice.vendor.gstin}</span>)}
+              {invoice.vendor.gstin && field('GSTIN', <span style={{ fontFamily: "'IBM Plex Mono', monospace" }}>{invoice.vendor.gstin}</span>)}
               {field('Issue Date', invoice.issueDate)}
               {field('Due Date', invoice.dueDate ?? '—')}
               {field('Source', invoice.source)}
@@ -199,11 +199,11 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
 
         <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', padding: '20px 24px' }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--text)' }}>Amounts</div>
-          {field('Subtotal', <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{inr(invoice.subtotal)}</span>)}
-          {field('Tax (GST)', <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{inr(invoice.tax)}</span>)}
-          {field('Total', <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: 14 }}>{inr(invoice.total)}</span>)}
-          {field('Paid', <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--success-text)' }}>{inr(invoice.amountPaid)}</span>)}
-          {field('Remaining', <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, color: invoice.amountRemaining > 0 ? 'var(--danger-text)' : 'var(--success-text)' }}>{inr(invoice.amountRemaining)}</span>)}
+          {field('Subtotal', <span style={{ fontFamily: "'IBM Plex Mono', monospace" }}>{inr(invoice.subtotal)}</span>)}
+          {field('Tax (GST)', <span style={{ fontFamily: "'IBM Plex Mono', monospace" }}>{inr(invoice.tax)}</span>)}
+          {field('Total', <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 14 }}>{inr(invoice.total)}</span>)}
+          {field('Paid', <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: 'var(--success-text)' }}>{inr(invoice.amountPaid)}</span>)}
+          {field('Remaining', <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, color: invoice.amountRemaining > 0 ? 'var(--danger-text)' : 'var(--success-text)' }}>{inr(invoice.amountRemaining)}</span>)}
           {invoice.paidVia && field('Paid via', invoice.paidVia)}
 
           {invoice.payToAccount && (
@@ -249,7 +249,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--text)' }}>Vendor</div>
           <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{invoice.vendor.name}</div>
           {invoice.vendor.gstin && (
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, fontFamily: "'JetBrains Mono', monospace" }}>GSTIN: {invoice.vendor.gstin}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, fontFamily: "'IBM Plex Mono', monospace" }}>GSTIN: {invoice.vendor.gstin}</div>
           )}
           <a href={`/vendors/${invoice.vendor.id}`} style={{ display: 'inline-block', marginTop: 10, fontSize: 12.5, color: 'var(--brand)', textDecoration: 'none' }}>
             View vendor →
@@ -269,7 +269,7 @@ export function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
                   placeholder={String(invoice.amountRemaining / 100)}
-                  style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 14, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', outline: 'none', background: 'var(--surface2)' }}
+                  style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 14, fontFamily: "'IBM Plex Mono', monospace", color: 'var(--text)', outline: 'none', background: 'var(--surface2)' }}
                 />
               </div>
               <div>

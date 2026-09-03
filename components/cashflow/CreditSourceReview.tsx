@@ -79,7 +79,7 @@ export function CreditSourceReview({ payees }: { payees: ReviewPayee[] }) {
       </div>
 
       {!current && (
-        <div style={{ fontSize: 12.5, color: '#2a7a48', padding: '12px 0' }}>
+        <div style={{ fontSize: 12.5, color: '#1f8a5f', padding: '12px 0' }}>
           All major credit sources are confirmed — nothing left to review.
         </div>
       )}
@@ -90,7 +90,7 @@ export function CreditSourceReview({ payees }: { payees: ReviewPayee[] }) {
             <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{current.name.trim()}</span>
             {current.upiId && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{current.upiId}</span>}
             <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {current.count} txns · <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{inr(current.total)}</span>
+              {current.count} txns · <span style={{ fontFamily: "'IBM Plex Mono', monospace" }}>{inr(current.total)}</span>
             </span>
           </div>
 
@@ -98,7 +98,7 @@ export function CreditSourceReview({ payees }: { payees: ReviewPayee[] }) {
             {current.samples.map((s, i) => (
               <div key={i} style={{ background: 'var(--surface2)', border: '1px solid var(--border3)', borderRadius: 7, padding: '6px 10px' }}>
                 <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 2 }}>{s.date} · {inr(s.amount)}</div>
-                <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--text-mid)', lineHeight: 1.5, wordBreak: 'break-all' }}>
+                <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--text-mid)', lineHeight: 1.5, wordBreak: 'break-all' }}>
                   {s.description}
                 </div>
               </div>

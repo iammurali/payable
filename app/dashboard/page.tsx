@@ -7,6 +7,8 @@ import { getDefaultOrg } from '@/lib/org'
 import { inr } from '@/lib/money'
 import { formatDate } from '@/lib/format'
 import { Chip } from '@/components/ui/Chip'
+import { getReconciliationHealth } from '@/lib/reconciliation-health'
+import { DeleteCardButton } from '@/components/DeleteCardButton'
 
 async function getDashboardData() {
   const org = await getDefaultOrg()
@@ -17,7 +19,7 @@ async function getDashboardData() {
   const endOfWeek = new Date(today)
   endOfWeek.setDate(today.getDate() + 7)
 
-  const [invoices, activeVendors, unmatchedTxns, recentActivity] = await Promise.all([
+  const [invoices, activeVendors, unmatchedTxns, recentActivity, account, health, latestTxn, cardRows] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId: org.id },
       include: { vendor: true },
@@ -47,7 +49,38 @@ async function getDashboardData() {
       orderBy: { createdAt: 'desc' },
       take: 5,
     }),
+    prisma.companyBankAccount.findFirst({
+      where: { orgId: org.id },
+      orderBy: { balanceAsOf: 'desc' },
+    }),
+    // Shared with /finance so the two screens can never quietly disagree on
+    // what "reconciled" means (a real bug found in an earlier QA pass).
+    getReconciliationHealth(org.id),
+    prisma.bankTransaction.aggregate({ where: { orgId: org.id }, _max: { txnDate: true } }),
+    prisma.dashboardCard.findMany({
+      where: { orgId: org.id },
+      include: { items: { include: { txn: { select: { amount: true, direction: true } } } } },
+      orderBy: { createdAt: 'desc' },
+    }),
   ])
+
+  // P&L headline uses the most recent month that actually has transactions —
+  // not blindly the calendar's current month, which would silently show ₹0
+  // (and look broken) the moment a statement upload lags behind. Same
+  // cash-basis convention as /cashflow's "business spending".
+  const latestTxnDate = latestTxn._max.txnDate ?? today
+  const pnlMonthStart = new Date(latestTxnDate.getFullYear(), latestTxnDate.getMonth(), 1)
+  const pnlIsCurrentMonth = pnlMonthStart.getFullYear() === today.getFullYear() && pnlMonthStart.getMonth() === today.getMonth()
+  const pnlMonthLabel = pnlMonthStart.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+
+  const monthPnl = await prisma.$queryRaw<{ direction: string; effective_category: string | null; total: bigint }[]>`
+    SELECT t.direction,
+           COALESCE(t.category, CASE WHEN p.category_confirmed THEN p.category END, t.auto_category, p.category) AS effective_category,
+           SUM(t.amount)::bigint AS total
+    FROM bank_transaction t
+    LEFT JOIN payee p ON p.id = t.payee_id
+    WHERE t.org_id = ${org.id} AND t.txn_date >= ${pnlMonthStart}
+    GROUP BY t.direction, effective_category`
 
   let totalAP = 0
   let openCount = 0
@@ -183,12 +216,40 @@ async function getDashboardData() {
 
   upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 
+  // This month's realized profit — cash basis, same convention as /cashflow.
+  let revenueThisMonth = 0
+  let spendThisMonth = 0
+  for (const r of monthPnl) {
+    const total = Number(r.total)
+    if (r.direction === 'credit') {
+      if (r.effective_category !== 'internal_transfer' && r.effective_category !== 'refund') revenueThisMonth += total
+    } else if (r.effective_category !== 'internal_transfer' && r.effective_category !== 'owner_withdrawal') {
+      spendThisMonth += total
+    }
+  }
+  const profitThisMonth = revenueThisMonth - spendThisMonth
+
+  const cashInBank = account?.balance != null ? Number(account.balance) : null
+  const cashAsOf = account?.balanceAsOf ? account.balanceAsOf.toISOString().split('T')[0] : null
+
+  const customCards = cardRows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    count: c.items.length,
+    net: c.items.reduce((s, it) => s + (it.txn.direction === 'credit' ? Number(it.txn.amount) : -Number(it.txn.amount)), 0),
+  }))
+
   return {
     summary: { totalAP, openCount, activeVendors, overdueAmount, dueThisWeek, dueLater, pendingReviewCount, unmatchedTxns, paidThisMonth, paidThisMonthCount },
     attention: attention.slice(0, 6),
     upcoming: upcoming.slice(0, 8),
     recentActivity,
     guide,
+    snapshot: {
+      cashInBank, cashAsOf, reconciledPct: health.resolvedPct, needsReviewCount: health.needsReviewCount,
+      revenueThisMonth, profitThisMonth, pnlMonthLabel, pnlIsCurrentMonth,
+    },
+    customCards,
   }
 }
 
@@ -223,7 +284,7 @@ function GuidedWorkflow({ g }: { g: Guide }) {
     },
     {
       title: 'Add vendor invoices',
-      done: g.invoiceCount > 0,
+      done: g.invoiceCount > 0 && g.awaitingCount === 0,
       sub: g.awaitingCount > 0
         ? `${g.awaitingCount.toLocaleString('en-IN')} vendor payments (${inr(g.awaitingAmount)}) are waiting for their invoices`
         : 'Upload bills so payments can be matched into vendor ledgers',
@@ -250,8 +311,8 @@ function GuidedWorkflow({ g }: { g: Guide }) {
 
   if (doneCount === steps.length) {
     return (
-      <div style={{ marginBottom: 20, padding: '12px 18px', borderRadius: 10, background: '#e9f6ee', border: '1px solid #c3e6d0', fontSize: 12.5, color: '#2a7a48' }}>
-        Books are fully up to date — see <Link href="/cashflow" style={{ color: '#2a7a48', fontWeight: 700 }}>Cash Flow</Link> for profit and cash position.
+      <div style={{ marginBottom: 20, padding: '12px 18px', borderRadius: 10, background: '#e6f4ee', border: '1px solid #bfe4d3', fontSize: 12.5, color: '#1f8a5f' }}>
+        Books are fully up to date — see <Link href="/cashflow" style={{ color: '#1f8a5f', fontWeight: 700 }}>Cash Flow</Link> for profit and cash position.
       </div>
     )
   }
@@ -269,8 +330,8 @@ function GuidedWorkflow({ g }: { g: Guide }) {
               width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 11, fontWeight: 700,
-              background: s.done ? '#e9f6ee' : 'var(--brand-tint)',
-              color: s.done ? '#2a7a48' : 'var(--brand)',
+              background: s.done ? '#e6f4ee' : 'var(--brand-tint)',
+              color: s.done ? '#1f8a5f' : 'var(--brand)',
             }}>
               {s.done ? '✓' : i + 1}
             </span>
@@ -307,56 +368,101 @@ export default async function DashboardPage() {
   const data = await getDashboardData()
   if (!data) redirect('/onboarding')
 
-  const { summary, attention, upcoming, recentActivity, guide } = data
+  const { summary, attention, upcoming, recentActivity, guide, snapshot, customCards } = data
+  const asOfLabel = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   return (
     <div style={{ padding: '24px', maxWidth: 1100 }}>
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>Dashboard</h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '4px 0 0' }}>
-          {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
-        </p>
+      <div style={{ marginBottom: 20, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>Dashboard</h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12.5, margin: '4px 0 0' }}>
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Figures as of {asOfLabel} · <Link href="/finance" style={{ color: 'var(--brand)' }}>full breakdown in Finance Overview</Link></span>
+      </div>
+
+      {/* Financial Snapshot — the numbers an auditor or founder checks first, before any to-do list */}
+      <div className="rg-summary" style={{ marginBottom: 20 }}>
+        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>Cash in bank</div>
+          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: 'var(--brand)' }}>
+            {snapshot.cashInBank != null ? inr(snapshot.cashInBank) : '—'}
+          </div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>{snapshot.cashAsOf ? `balance as of ${snapshot.cashAsOf}` : 'no balance recorded'}</div>
+        </div>
+        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>Total payables</div>
+          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: 'var(--text)' }}>{inr(summary.totalAP)}</div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>{summary.openCount} open invoices{summary.overdueAmount > 0 ? ` · ${inr(summary.overdueAmount)} overdue` : ''}</div>
+        </div>
+        <div style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>
+            {snapshot.pnlIsCurrentMonth ? 'Profit this month' : `Profit — ${snapshot.pnlMonthLabel}`}
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: snapshot.profitThisMonth >= 0 ? '#1f8a5f' : 'var(--danger-text)' }}>
+            {(snapshot.profitThisMonth >= 0 ? '+' : '−') + inr(Math.abs(snapshot.profitThisMonth))}
+          </div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>
+            {snapshot.pnlIsCurrentMonth ? `revenue ${inr(snapshot.revenueThisMonth)} minus spend, cash basis` : `latest month with data · revenue ${inr(snapshot.revenueThisMonth)}`}
+          </div>
+        </div>
+        <Link
+          href="/finance"
+          style={{ background: snapshot.needsReviewCount > 0 ? 'var(--warning-bg)' : 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: `1px solid ${snapshot.needsReviewCount > 0 ? 'var(--warning-border)' : 'var(--border)'}`, textDecoration: 'none', display: 'block' }}
+        >
+          <div style={{ fontSize: 11.5, color: snapshot.needsReviewCount > 0 ? 'var(--warning-text)' : 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>Reconciliation health</div>
+          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: snapshot.needsReviewCount > 0 ? 'var(--warning-text)' : '#1f8a5f' }}>{snapshot.reconciledPct}%</div>
+          <div style={{ fontSize: 10.5, color: snapshot.needsReviewCount > 0 ? 'var(--warning-text)' : 'var(--text-muted)', marginTop: 4 }}>
+            {snapshot.needsReviewCount > 0 ? `${snapshot.needsReviewCount} debits still need review` : 'every debit is categorized or matched'}
+          </div>
+        </Link>
+      </div>
+
+      {/* Custom Cards */}
+      <div style={{ background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', marginBottom: 20, overflow: 'hidden' }}>
+        <div style={{ padding: '13px 20px', borderBottom: '1px solid var(--border3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Your custom cards</span>
+          <Link href="/transactions" style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--brand)', textDecoration: 'none' }}>+ Build a card</Link>
+        </div>
+        {customCards.length === 0 ? (
+          <div style={{ padding: '18px 20px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            No custom cards yet — pick any set of categorized transactions on the <Link href="/transactions" style={{ color: 'var(--brand)' }}>Build a Custom Card</Link> page and give it a name to track it here.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, padding: 16 }}>
+            {customCards.map((c) => (
+              <div key={c.id} style={{ background: 'var(--surface2)', border: '1px solid var(--border3)', borderRadius: 10, padding: '12px 14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{c.name}</span>
+                  <DeleteCardButton cardId={c.id} />
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: c.net >= 0 ? '#1f8a5f' : 'var(--text)', marginTop: 6 }}>
+                  {(c.net >= 0 ? '+' : '−') + inr(Math.abs(c.net))}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{c.count} transaction{c.count !== 1 ? 's' : ''}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <GuidedWorkflow g={guide} />
 
-      <div className="rg-summary" style={{ marginBottom: 20 }}>
-        <div className="span-2" style={{ background: 'var(--surface)', borderRadius: 12, padding: '20px 24px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>Total Accounts Payable</div>
-          <div style={{ fontSize: 28, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text)', letterSpacing: '-0.5px' }}>
-            {inr(summary.totalAP)}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{summary.openCount} open invoices</div>
-        </div>
-
-        <div style={{ background: 'var(--danger-bg)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--danger-border)' }}>
-          <div style={{ fontSize: 11.5, color: 'var(--danger-text)', fontWeight: 600, marginBottom: 5 }}>Overdue</div>
-          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--danger-text)' }}>
-            {inr(summary.overdueAmount)}
-          </div>
-        </div>
-
-        <div style={{ background: 'var(--warning-bg)', borderRadius: 12, padding: '16px 20px', border: '1px solid var(--warning-border)' }}>
-          <div style={{ fontSize: 11.5, color: 'var(--warning-text)', fontWeight: 600, marginBottom: 5 }}>Due This Week</div>
-          <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--warning-text)' }}>
-            {inr(summary.dueThisWeek)}
-          </div>
-        </div>
-      </div>
-
       <div className="rg-stats" style={{ marginBottom: 24 }}>
         {[
           { label: 'Active vendors', value: summary.activeVendors, color: 'var(--text)', link: '/vendors' },
-          { label: 'Pending review', value: summary.pendingReviewCount, color: summary.pendingReviewCount > 0 ? '#9a6212' : 'var(--text)', link: '/invoices?status=pending_review' },
-          { label: 'Paid this month', value: summary.paidThisMonthCount, color: '#2a7a48', link: '/invoices?status=paid' },
-          { label: 'Txns to review', value: summary.unmatchedTxns, color: summary.unmatchedTxns > 0 ? '#2a5fd0' : 'var(--text)', link: '/reconciliation' },
+          { label: 'Pending review', value: summary.pendingReviewCount, color: summary.pendingReviewCount > 0 ? '#b5760f' : 'var(--text)', link: '/invoices?status=pending_review' },
+          { label: 'Paid this month', value: summary.paidThisMonthCount, color: '#1f8a5f', link: '/invoices?status=paid' },
+          { label: 'Txns to review', value: summary.unmatchedTxns, color: summary.unmatchedTxns > 0 ? '#2f5fd6' : 'var(--text)', link: '/reconciliation' },
         ].map((stat) => (
           <Link
             key={stat.label}
             href={stat.link}
             style={{ background: 'var(--surface)', borderRadius: 10, padding: '14px 18px', border: '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)', textDecoration: 'none' }}
           >
-            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: stat.color }}>{stat.value}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: stat.color }}>{stat.value}</div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{stat.label}</div>
           </Link>
         ))}
@@ -377,7 +483,7 @@ export default async function DashboardPage() {
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{item.sub}</div>
                     </div>
                     {item.amount !== null && (
-                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>
+                      <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>
                         {inr(item.amount)}
                       </span>
                     )}
@@ -393,7 +499,7 @@ export default async function DashboardPage() {
               {recentActivity.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>No recent activity.</div>}
               {recentActivity.map((event) => (
                 <div key={String(event.id)} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#9aa0aa', marginTop: 4, flexShrink: 0 }} />
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#a3a8b5', marginTop: 4, flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 12.5, color: 'var(--text)' }}>{event.message}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
@@ -412,7 +518,7 @@ export default async function DashboardPage() {
             {recentActivity.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>No recent activity.</div>}
             {recentActivity.map((event) => (
               <div key={String(event.id)} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#9aa0aa', marginTop: 4, flexShrink: 0 }} />
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: kindDot[event.kind] ?? '#a3a8b5', marginTop: 4, flexShrink: 0 }} />
                 <div>
                   <div style={{ fontSize: 12.5, color: 'var(--text)' }}>{event.message}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
@@ -442,10 +548,10 @@ export default async function DashboardPage() {
               {upcoming.map((row) => (
                 <tr key={row.id} style={{ borderBottom: '1px solid var(--border3)' }}>
                   <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text)' }}>{row.vendorName}</td>
-                  <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>
+                  <td style={{ padding: '10px 16px', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--text-mid)' }}>
                     <Link href={`/invoices/${row.id}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>{row.number}</Link>
                   </td>
-                  <td style={{ padding: '10px 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{inr(row.amountRemaining)}</td>
+                  <td style={{ padding: '10px 16px', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{inr(row.amountRemaining)}</td>
                   <td style={{ padding: '10px 16px', fontSize: 12.5, color: 'var(--text-mid)' }}>{formatDate(row.dueDate)}</td>
                   <td style={{ padding: '10px 16px' }}>
                     <Chip status={row.status as 'unpaid' | 'overdue' | 'partially_paid'} />

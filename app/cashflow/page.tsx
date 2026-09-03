@@ -21,11 +21,11 @@ type CreditPayeeRow = {
 }
 
 const SOURCE_META: Record<string, { label: string; color: string; sub: string }> = {
-  gateway: { label: 'Payment gateways', color: '#2a5fd0', sub: 'Settlements from Razorpay, Easebuzz, Google Pay etc.' },
+  gateway: { label: 'Payment gateways', color: '#2f5fd6', sub: 'Settlements from Razorpay, Easebuzz, Google Pay etc.' },
   marketplace: { label: 'Marketplaces & COD', color: '#0f766e', sub: 'Sales income remitted by Shiprocket, Flipkart, Meesho, couriers' },
-  customer_upi: { label: 'Customer UPI', color: '#2a7a48', sub: 'Direct UPI collections from customers' },
+  customer_upi: { label: 'Customer UPI', color: '#1f8a5f', sub: 'Direct UPI collections from customers' },
   internal: { label: 'Internal transfers', color: '#6b7280', sub: 'Own-account movements — not revenue' },
-  other: { label: 'Other credits', color: '#b45309', sub: 'Refunds and unclassified inflows' },
+  other: { label: 'Other credits', color: '#b5760f', sub: 'Refunds and unclassified inflows' },
 }
 const SOURCE_ORDER = ['gateway', 'marketplace', 'customer_upi', 'other', 'internal']
 
@@ -74,8 +74,7 @@ async function getCashflowData() {
       LEFT JOIN payee p ON p.id = t.payee_id
       WHERE t.org_id = ${org.id} AND t.direction = 'credit'
       GROUP BY p.id, p.name, p.upi_id, p.category, p.category_confirmed
-      ORDER BY SUM(t.amount) DESC
-      LIMIT 40`,
+      ORDER BY SUM(t.amount) DESC`,
   ])
 
   const months = Array.from(new Set([...debits, ...credits].map((r) => r.month))).sort()
@@ -256,7 +255,7 @@ const th: React.CSSProperties = {
 }
 const tdNum: React.CSSProperties = {
   padding: '9px 12px',
-  fontFamily: "'JetBrains Mono', monospace",
+  fontFamily: "'IBM Plex Mono', monospace",
   fontSize: 12,
   color: 'var(--text)',
   textAlign: 'right',
@@ -300,15 +299,15 @@ export default async function CashflowPage() {
       {/* Profit & cash position */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, marginBottom: 8 }}>
         {[
-          { label: 'Revenue received', value: inr(revenue), color: '#2a7a48', sub: 'all money in, minus own-account transfers & refunds' },
+          { label: 'Revenue received', value: inr(revenue), color: '#1f8a5f', sub: 'all money in, minus own-account transfers & refunds' },
           { label: 'Business spending', value: inr(businessSpend), color: 'var(--text)', sub: 'all money out, minus own-account transfers' },
-          { label: 'Realized profit', value: (profitPositive ? '+' : '−') + inr(Math.abs(realizedProfit)), color: profitPositive ? '#2a7a48' : 'var(--danger-text)', sub: 'revenue received − business spending', strong: true },
+          { label: 'Realized profit', value: (profitPositive ? '+' : '−') + inr(Math.abs(realizedProfit)), color: profitPositive ? '#1f8a5f' : 'var(--danger-text)', sub: 'revenue received − business spending', strong: true },
           { label: 'Profit withdrawn', value: inr(withdrawnOut), color: '#6b4bc4', sub: withdrawnOut > 0 ? 'money the owner took out — not a business cost' : 'categorise owner drawings as “Profit withdrawal” to track this' },
           { label: cashInBank != null ? 'Cash in bank now' : 'Cash in bank', value: cashInBank != null ? inr(cashInBank) : '—', color: 'var(--brand)', sub: cashAsOf ? `balance as of ${cashAsOf}` : 'no balance recorded', strong: true },
         ].map((c) => (
           <div key={c.label} style={{ background: 'var(--surface)', borderRadius: 12, padding: '16px 20px', border: c.strong ? '1px solid var(--border)' : '1px solid var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,.08)' }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 5 }}>{c.label}</div>
-            <div style={{ fontSize: 21, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: c.color, letterSpacing: '-0.3px' }}>{c.value}</div>
+            <div style={{ fontSize: 21, fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace", color: c.color, letterSpacing: '-0.3px' }}>{c.value}</div>
             <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>{c.sub}</div>
           </div>
         ))}
@@ -319,7 +318,7 @@ export default async function CashflowPage() {
         accounts ({internalNet >= 0 ? '+' : '−'}{inr(Math.abs(internalNet))} net) are excluded from both sides.
         {withdrawnOut > 0 && <> Profit withdrawals ({inr(withdrawnOut)}) are also excluded from spending — they are the owner taking profit out, not a business cost.</>}
         {uncategorizedSpend > 0 && (
-          <> It is <strong style={{ color: '#9a6212', fontWeight: 600 }}>provisional</strong>: {inr(uncategorizedSpend)} of spend ({uncatPct < 1 ? 'under 1' : uncatPct}%) is still on a suggested
+          <> It is <strong style={{ color: '#b5760f', fontWeight: 600 }}>provisional</strong>: {inr(uncategorizedSpend)} of spend ({uncatPct < 1 ? 'under 1' : uncatPct}%) is still on a suggested
           category — confirm it in <Link href="/reconciliation" style={{ color: 'var(--brand)' }}>Bank Reconciliation</Link> to firm up the figure.</>
         )}{' '}
         Note this is not accounting profit — money paid to suppliers for stock counts in full when paid, not when the goods are sold.
@@ -333,12 +332,12 @@ export default async function CashflowPage() {
             <div key={m.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, height: '100%' }}>
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flex: 1, width: '100%', justifyContent: 'center', height: '100%' }}>
                 {[
-                  { value: m.credit, color: '#2a7a48', name: 'Credits' },
-                  { value: m.debit, color: '#2a5fd0', name: 'Spend' },
+                  { value: m.credit, color: '#1f8a5f', name: 'Credits' },
+                  { value: m.debit, color: '#2f5fd6', name: 'Spend' },
                 ].map((bar) => (
                   <div key={bar.name} title={`${bar.name} ${inr(bar.value)}`}
                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 3 }}>
-                    <span style={{ fontSize: 10, fontWeight: 600, fontFamily: "'JetBrains Mono', monospace", color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: 10, fontWeight: 600, fontFamily: "'IBM Plex Mono', monospace", color: 'var(--text-mid)', whiteSpace: 'nowrap' }}>
                       {inrCompact(bar.value)}
                     </span>
                     {/* Label height is carved out of the column so the tallest bar + label still fit. */}
@@ -352,8 +351,8 @@ export default async function CashflowPage() {
         </div>
         </div>
         <div style={{ display: 'flex', gap: 16, padding: '0 24px 14px', fontSize: 11.5, color: 'var(--text-muted)' }}>
-          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a7a48', marginRight: 5 }} />Credits in</span>
-          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2a5fd0', marginRight: 5 }} />Spend out</span>
+          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#1f8a5f', marginRight: 5 }} />Credits in</span>
+          <span><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#2f5fd6', marginRight: 5 }} />Spend out</span>
         </div>
       </Card>
 
@@ -395,12 +394,12 @@ export default async function CashflowPage() {
                       return (
                         <td key={m} style={{ ...tdNum, color: cell ? 'var(--text)' : 'var(--text-muted)' }} title={cell && cell.unconfirmed > 0 ? `${inr(cell.unconfirmed)} unconfirmed` : undefined}>
                           {cell ? inr(cell.total) : '–'}
-                          {cell && cell.unconfirmed > 0 && <span style={{ color: '#9a6212' }}> *</span>}
+                          {cell && cell.unconfirmed > 0 && <span style={{ color: '#b5760f' }}> *</span>}
                         </td>
                       )
                     })}
                     <td style={{ ...tdNum, fontWeight: 600 }}>{inr(row.total)}</td>
-                    <td style={{ ...tdNum, color: pctConfirmed < 80 ? '#9a6212' : '#2a7a48' }}>{pctConfirmed}%</td>
+                    <td style={{ ...tdNum, color: pctConfirmed < 80 ? '#b5760f' : '#1f8a5f' }}>{pctConfirmed}%</td>
                   </tr>
                 )
               })}
@@ -479,7 +478,7 @@ export default async function CashflowPage() {
             These debit amounts use suggested categories. Confirm payees or match transactions in Bank Reconciliation to firm up the numbers above.
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {debitReview.length === 0 && <div style={{ fontSize: 12.5, color: '#2a7a48' }}>All spending categories confirmed — nothing to review.</div>}
+            {debitReview.length === 0 && <div style={{ fontSize: 12.5, color: '#1f8a5f' }}>All spending categories confirmed — nothing to review.</div>}
             {debitReview.map((r) => {
               const meta = colorFor(r.category)
               const label = labelFor(r.category)
@@ -493,7 +492,7 @@ export default async function CashflowPage() {
                   <span style={{ flex: 1, fontSize: 12.5, color: 'var(--text)' }}>
                     {label} <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{r.count} txns</span>
                   </span>
-                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 600, color: '#9a6212' }}>{inr(r.amount)}</span>
+                  <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: '#b5760f' }}>{inr(r.amount)}</span>
                 </Link>
               )
             })}

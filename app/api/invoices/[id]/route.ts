@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
 import { computeStatus } from '@/lib/invoice-status'
 import { InvoiceStatus } from '@/app/generated/prisma/client'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 function buildTimeline(inv: {
   issueDate: Date
@@ -70,6 +71,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const { id } = await params
     const org = await getDefaultOrg()
@@ -124,6 +127,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const { id } = await params
     const org = await getDefaultOrg()

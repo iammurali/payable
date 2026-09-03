@@ -1,127 +1,131 @@
-@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 :root {
-  --brand: #2a5fd0;
-  --brand-tint: #eef2fd;
-  --brand-tint2: #e7ecf9;
-  --brand-border: #c3d3f5;
-  --text: #181b1f;
-  --text-muted: #828993;
-  --text-muted2: #9aa0aa;
-  --text-mid: #3f4651;
-  --text-mid2: #646b75;
-  --app-bg: #f6f7f9;
+  --brand: #2f5fd6;
+  --brand-deep: #1c3f99;
+  --brand-tint: #e9eefb;
+  --brand-tint2: #dbe4f8;
+  --brand-border: #cfdbf7;
+  --text: #171a21;
+  --text-muted: #8a90a0;
+  --text-muted2: #a3a8b5;
+  --text-mid: #444b58;
+  --text-mid2: #6b7280;
+  --app-bg: #f6f4ef;
   --surface: #ffffff;
-  --surface2: #fbfbfc;
-  --border: #e6e8ec;
-  --border2: #eef0f3;
-  --border3: #f1f2f5;
-  --success-bg: #e9f6ee;
-  --success-text: #2a7a48;
-  --warning-bg: #fdf2e3;
-  --warning-bg2: #fdf6ea;
-  --warning-text: #9a6212;
-  --warning-border: #f5deb3;
-  --danger-bg: #fcecec;
-  --danger-text: #b3322b;
-  --danger-border: #f5d0ce;
-  --delete-color: #dc2626;
-  --delete-color-alt: #ef4444;
-  --delete-border: #fca5a5;
+  --surface2: #fbf9f5;
+  --border: #e7e2d7;
+  --border2: #eee9dd;
+  --border3: #f2eee3;
+  --success-bg: #e6f4ee;
+  --success-text: #1f8a5f;
+  --success-border: #bfe4d3;
+  --warning-bg: #faf1de;
+  --warning-bg2: #fbf5e8;
+  --warning-text: #b5760f;
+  --warning-border: #f0dcae;
+  --danger-bg: #fbeaea;
+  --danger-text: #c23b3b;
+  --danger-border: #f0c9c9;
+  --delete-color: #c23b3b;
+  --delete-color-alt: #d65050;
+  --delete-border: #f0c9c9;
   --purple-bg: #f1edfb;
   --purple-text: #6b4bc4;
 
   /* Chip / status badge colors */
-  --chip-paid-bg: #e9f6ee;
-  --chip-paid-color: #2a7a48;
-  --chip-unpaid-bg: #f1f2f5;
-  --chip-unpaid-color: #646b75;
-  --chip-unpaid-dot: #9aa0aa;
-  --chip-overdue-bg: #fcecec;
-  --chip-overdue-color: #b3322b;
+  --chip-paid-bg: #e6f4ee;
+  --chip-paid-color: #1f8a5f;
+  --chip-unpaid-bg: #f2eee3;
+  --chip-unpaid-color: #6b7280;
+  --chip-unpaid-dot: #a3a8b5;
+  --chip-overdue-bg: #fbeaea;
+  --chip-overdue-color: #c23b3b;
   --chip-partial-bg: #f1edfb;
   --chip-partial-color: #6b4bc4;
-  --chip-pending-bg: #fdf2e3;
-  --chip-pending-color: #9a6212;
+  --chip-pending-bg: #faf1de;
+  --chip-pending-color: #b5760f;
 
   /* Extraction status colors */
-  --ext-pending-color: #92400e;
-  --ext-pending-bg: #fef3c7;
-  --ext-pending-dot: #f59e0b;
-  --ext-review-color: #1e40af;
-  --ext-review-bg: #dbeafe;
-  --ext-review-dot: #3b82f6;
-  --ext-confirmed-color: #166534;
-  --ext-confirmed-bg: #dcfce7;
-  --ext-confirmed-dot: #22c55e;
+  --ext-pending-color: #b5760f;
+  --ext-pending-bg: #faf1de;
+  --ext-pending-dot: #d99a3f;
+  --ext-review-color: #1c3f99;
+  --ext-review-bg: #e9eefb;
+  --ext-review-dot: #2f5fd6;
+  --ext-confirmed-color: #1f8a5f;
+  --ext-confirmed-bg: #e6f4ee;
+  --ext-confirmed-dot: #1f8a5f;
 
   /* Activity dot colors */
-  --dot-paid: #2a7a48;
-  --dot-bank: #2a5fd0;
-  --dot-pending: #9a6212;
+  --dot-paid: #1f8a5f;
+  --dot-bank: #2f5fd6;
+  --dot-pending: #b5760f;
   --dot-vendor: #6b4bc4;
 }
 
 [data-theme="dark"] {
-  --brand: #5b8af0;
-  --brand-tint: #1a2540;
-  --brand-tint2: #162038;
-  --brand-border: #2a4090;
-  --text: #e2e5ea;
-  --text-muted: #7c8491;
+  --brand: #6a8fef;
+  --brand-deep: #a9c0fa;
+  --brand-tint: #1c2740;
+  --brand-tint2: #1a2338;
+  --brand-border: #33488a;
+  --text: #eef0f4;
+  --text-muted: #838a99;
   --text-muted2: #636b76;
-  --text-mid: #a8b0bc;
+  --text-mid: #a7adbb;
   --text-mid2: #8890a0;
-  --app-bg: #0e1015;
-  --surface: #181c22;
-  --surface2: #1c2028;
-  --border: #2a2f38;
-  --border2: #242830;
-  --border3: #1f2330;
-  --success-bg: #0d2018;
-  --success-text: #5cc98a;
-  --warning-bg: #221808;
-  --warning-bg2: #1e1605;
-  --warning-text: #e09a3a;
-  --warning-border: #3a2a10;
-  --danger-bg: #200e0d;
-  --danger-text: #e87070;
-  --danger-border: #3a1f1e;
-  --delete-color: #ef4444;
-  --delete-color-alt: #f87171;
-  --delete-border: #7f1d1d;
+  --app-bg: #11141b;
+  --surface: #171b24;
+  --surface2: #10131a;
+  --border: #262b37;
+  --border2: #232834;
+  --border3: #1d222c;
+  --success-bg: #123328;
+  --success-text: #3fb388;
+  --success-border: #1e5c43;
+  --warning-bg: #362a12;
+  --warning-bg2: #2e2410;
+  --warning-text: #d99a3f;
+  --warning-border: #4a3a1a;
+  --danger-bg: #3a1c1c;
+  --danger-text: #e0685f;
+  --danger-border: #4a2424;
+  --delete-color: #e0685f;
+  --delete-color-alt: #ea8079;
+  --delete-border: #5a2a2a;
   --purple-bg: #160e2a;
   --purple-text: #a98bef;
 
   /* Chip / status badge colors */
-  --chip-paid-bg: #0d2018;
-  --chip-paid-color: #5cc98a;
-  --chip-unpaid-bg: #252830;
-  --chip-unpaid-color: #9aa0aa;
+  --chip-paid-bg: #123328;
+  --chip-paid-color: #3fb388;
+  --chip-unpaid-bg: #232834;
+  --chip-unpaid-color: #a3a8b5;
   --chip-unpaid-dot: #636b76;
-  --chip-overdue-bg: #200e0d;
-  --chip-overdue-color: #e87070;
+  --chip-overdue-bg: #3a1c1c;
+  --chip-overdue-color: #e0685f;
   --chip-partial-bg: #160e2a;
   --chip-partial-color: #a98bef;
-  --chip-pending-bg: #221808;
-  --chip-pending-color: #e09a3a;
+  --chip-pending-bg: #362a12;
+  --chip-pending-color: #d99a3f;
 
   /* Extraction status colors */
-  --ext-pending-color: #e09a3a;
-  --ext-pending-bg: #221808;
-  --ext-pending-dot: #f59e0b;
-  --ext-review-color: #5b8af0;
-  --ext-review-bg: #1a2540;
-  --ext-review-dot: #3b82f6;
-  --ext-confirmed-color: #5cc98a;
-  --ext-confirmed-bg: #0d2018;
-  --ext-confirmed-dot: #22c55e;
+  --ext-pending-color: #d99a3f;
+  --ext-pending-bg: #362a12;
+  --ext-pending-dot: #d99a3f;
+  --ext-review-color: #6a8fef;
+  --ext-review-bg: #1c2740;
+  --ext-review-dot: #6a8fef;
+  --ext-confirmed-color: #3fb388;
+  --ext-confirmed-bg: #123328;
+  --ext-confirmed-dot: #3fb388;
 
   /* Activity dot colors */
-  --dot-paid: #5cc98a;
-  --dot-bank: #5b8af0;
-  --dot-pending: #e09a3a;
+  --dot-paid: #3fb388;
+  --dot-bank: #6a8fef;
+  --dot-pending: #d99a3f;
   --dot-vendor: #a98bef;
 }
 
@@ -130,7 +134,7 @@
 }
 
 body {
-  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text);
@@ -140,7 +144,8 @@ body {
 }
 
 .mono {
-  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  font-family: 'IBM Plex Mono', 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 input, select, textarea, button {

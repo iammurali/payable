@@ -4,6 +4,8 @@ import { getDefaultOrg } from '@/lib/org'
 import { effectiveCategory, isResolved } from '@/lib/payees'
 import { labelFor } from '@/lib/categories'
 import { categorizeTransactions, type TxnRow } from '@/lib/gemini'
+import { getGeminiApiKey } from '@/lib/settings'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 // Analyses every still-pending debit and proposes a category for each, grouped
 // into buckets the user can confirm in one click (e.g. "all refunds"). Uses AI
@@ -23,6 +25,8 @@ type Item = {
 }
 
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     if (!org) return NextResponse.json({ error: 'No org' }, { status: 404 })
@@ -81,7 +85,7 @@ export async function POST(req: NextRequest) {
 
     // Ask the model to categorise each group; map verdicts back by index.
     let source: 'ai' | 'keyword' = 'keyword'
-    if (mode === 'ai' && process.env.GEMINI_API_KEY && items.length > 0) {
+    if (mode === 'ai' && getGeminiApiKey() && items.length > 0) {
       const rows: TxnRow[] = items.map((it, i) => ({
         ref: i,
         name: it.name,

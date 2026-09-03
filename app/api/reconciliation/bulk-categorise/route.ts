@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
 import { isValidCategory, labelFor } from '@/lib/categories'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 // Confirms one category across many payees (and/or payee-less transactions) in a
 // single write with one audit event — the "save all refunds at once" action.
 export async function POST(req: NextRequest) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const org = await getDefaultOrg()
     const user = await getDefaultUser()

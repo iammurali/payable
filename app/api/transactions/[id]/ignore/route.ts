@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getDefaultOrg, getDefaultUser } from '@/lib/org'
+import { auditorBlocked } from '@/lib/auth-guard'
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const authBlock = auditorBlocked()
+  if (authBlock) return authBlock
   try {
     const { id } = await params
     const org = await getDefaultOrg()

@@ -33,9 +33,9 @@ type RuleResult = {
 }
 
 const confStyle: Record<string, { bg: string; color: string }> = {
-  high: { bg: '#e9f6ee', color: '#2a7a48' },
-  medium: { bg: '#fdf2e3', color: '#9a6212' },
-  low: { bg: '#f1f2f5', color: '#646b75' },
+  high: { bg: '#e6f4ee', color: '#1f8a5f' },
+  medium: { bg: '#faf1de', color: '#b5760f' },
+  low: { bg: '#f2eee3', color: '#6b7280' },
 }
 
 function itemKey(it: Item): string {
@@ -236,7 +236,7 @@ export function AIAnalysePanel() {
                 <span style={{ fontSize: 12, color: 'var(--text-mid)' }}>
                   {ruleResult.matchCount} match{ruleResult.matchCount !== 1 ? 'es' : ''} · {inr(ruleResult.total)}
                 </span>
-                <button onClick={confirmRule} disabled={confirming === '__rule__' || ruleResult.items.length - ruleExcluded.size === 0} style={btn('#2a7a48', '#fff')}>
+                <button onClick={confirmRule} disabled={confirming === '__rule__' || ruleResult.items.length - ruleExcluded.size === 0} style={btn('#1f8a5f', '#fff')}>
                   {confirming === '__rule__' ? 'Saving…' : `Mark ${ruleResult.items.length - ruleExcluded.size} as ${ruleResult.rule.targetLabel}`}
                 </button>
               </div>
@@ -255,9 +255,9 @@ export function AIAnalysePanel() {
                             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{it.date}</span>
                             {it.currentCategory && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>now: {labelFor(it.currentCategory)}</span>}
                           </span>
-                          <span style={{ display: 'block', fontFamily: "'JetBrains Mono', monospace", fontSize: 10.5, color: 'var(--text-muted)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sample}</span>
+                          <span style={{ display: 'block', fontFamily: "'IBM Plex Mono', monospace", fontSize: 10.5, color: 'var(--text-muted)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sample}</span>
                         </span>
-                        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>{inr(it.amount)}</span>
+                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>{inr(it.amount)}</span>
                       </label>
                     )
                   })}
@@ -277,7 +277,7 @@ export function AIAnalysePanel() {
                 </div>
               )}
               {buckets.length === 0 && (
-                <div style={{ fontSize: 12.5, color: '#2a7a48', padding: '8px 0' }}>Nothing left to categorise.</div>
+                <div style={{ fontSize: 12.5, color: '#1f8a5f', padding: '8px 0' }}>Nothing left to categorise.</div>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {buckets.map((b) => {
@@ -299,9 +299,9 @@ export function AIAnalysePanel() {
                         {meta?.source === 'ai' && <span style={{ padding: '1px 7px', borderRadius: 99, fontSize: 10.5, fontWeight: 600, background: cs.bg, color: cs.color }}>{b.confidence}</span>}
                         <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{includedCount} of {b.payeeCount} payees · {b.txnCount} txns</span>
                         <span style={{ flex: 1 }} />
-                        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{inr(b.total)}</span>
+                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{inr(b.total)}</span>
                         <button onClick={() => confirmBucket(b)} disabled={confirming === b.category || includedCount === 0}
-                          style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: includedCount === 0 ? 'not-allowed' : 'pointer', background: includedCount === 0 ? 'var(--border)' : '#e9f6ee', color: includedCount === 0 ? 'var(--text-muted)' : '#2a7a48' }}>
+                          style={{ padding: '5px 12px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: includedCount === 0 ? 'not-allowed' : 'pointer', background: includedCount === 0 ? 'var(--border)' : '#e6f4ee', color: includedCount === 0 ? 'var(--text-muted)' : '#1f8a5f' }}>
                           {confirming === b.category ? 'Saving…' : `Confirm ${includedCount}`}
                         </button>
                       </div>
@@ -319,9 +319,9 @@ export function AIAnalysePanel() {
                                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{it.txnCount} txn{it.txnCount !== 1 ? 's' : ''}</span>
                                     {it.reason && <span style={{ fontSize: 11, color: confStyle[it.confidence].color }}>{it.reason}</span>}
                                   </span>
-                                  <span style={{ display: 'block', fontFamily: "'JetBrains Mono', monospace", fontSize: 10.5, color: 'var(--text-muted)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sample}</span>
+                                  <span style={{ display: 'block', fontFamily: "'IBM Plex Mono', monospace", fontSize: 10.5, color: 'var(--text-muted)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.sample}</span>
                                 </span>
-                                <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>{inr(it.total)}</span>
+                                <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>{inr(it.total)}</span>
                               </label>
                             )
                           })}

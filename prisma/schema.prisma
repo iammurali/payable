@@ -12,16 +12,17 @@ model Org {
   name      String
   createdAt DateTime @default(now()) @map("created_at")
 
-  appUsers           AppUser[]
-  vendors            Vendor[]
-  invoices           Invoice[]
+  appUsers            AppUser[]
+  vendors             Vendor[]
+  invoices            Invoice[]
   companyBankAccounts CompanyBankAccount[]
-  bankStatements     BankStatement[]
-  bankTransactions   BankTransaction[]
-  payments           Payment[]
-  payees             Payee[]
-  auditEvents        AuditEvent[]
-  invoiceExtractions InvoiceExtraction[]
+  bankStatements      BankStatement[]
+  bankTransactions    BankTransaction[]
+  payments            Payment[]
+  payees              Payee[]
+  auditEvents         AuditEvent[]
+  invoiceExtractions  InvoiceExtraction[]
+  dashboardCards      DashboardCard[]
 
   @@map("org")
 }
@@ -53,7 +54,7 @@ model Vendor {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  org          Org                  @relation(fields: [orgId], references: [id])
+  org          Org                 @relation(fields: [orgId], references: [id])
   bankAccounts VendorBankAccount[]
   invoices     Invoice[]
   extractions  InvoiceExtraction[]
@@ -92,26 +93,26 @@ enum InvoiceStatus {
 }
 
 model Invoice {
-  id          String        @id @default(uuid())
-  orgId       String        @map("org_id")
-  vendorId    String        @map("vendor_id")
-  number      String
-  issueDate   DateTime      @map("issue_date") @db.Date
-  dueDate     DateTime?     @map("due_date") @db.Date
-  subtotal    BigInt
-  tax         BigInt        @default(0)
-  total       BigInt
-  amountPaid  BigInt        @default(0) @map("amount_paid")
-  status      InvoiceStatus @default(pending_review)
-  paidVia     String?       @map("paid_via")
-  source      String        @default("manual")
-  fileUrl     String?       @map("file_url")
-  fileType    String?       @map("file_type")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at")
+  id         String        @id @default(uuid())
+  orgId      String        @map("org_id")
+  vendorId   String        @map("vendor_id")
+  number     String
+  issueDate  DateTime      @map("issue_date") @db.Date
+  dueDate    DateTime?     @map("due_date") @db.Date
+  subtotal   BigInt
+  tax        BigInt        @default(0)
+  total      BigInt
+  amountPaid BigInt        @default(0) @map("amount_paid")
+  status     InvoiceStatus @default(pending_review)
+  paidVia    String?       @map("paid_via")
+  source     String        @default("manual")
+  fileUrl    String?       @map("file_url")
+  fileType   String?       @map("file_type")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at")
 
-  org              Org                @relation(fields: [orgId], references: [id])
-  vendor           Vendor             @relation(fields: [vendorId], references: [id])
+  org              Org                 @relation(fields: [orgId], references: [id])
+  vendor           Vendor              @relation(fields: [vendorId], references: [id])
   payments         Payment[]
   matchSuggestions MatchSuggestion[]
   extractions      InvoiceExtraction[]
@@ -124,16 +125,16 @@ model Invoice {
 }
 
 model CompanyBankAccount {
-  id            String    @id @default(uuid())
-  orgId         String    @map("org_id")
-  bankName      String    @map("bank_name")
-  accountLabel  String?   @map("account_label")
-  nickname      String?
-  last4         String
-  ifsc          String?
-  balance       BigInt?
-  balanceAsOf   DateTime? @map("balance_as_of")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  id           String    @id @default(uuid())
+  orgId        String    @map("org_id")
+  bankName     String    @map("bank_name")
+  accountLabel String?   @map("account_label")
+  nickname     String?
+  last4        String
+  ifsc         String?
+  balance      BigInt?
+  balanceAsOf  DateTime? @map("balance_as_of")
+  createdAt    DateTime  @default(now()) @map("created_at")
 
   org        Org             @relation(fields: [orgId], references: [id])
   statements BankStatement[]
@@ -152,7 +153,7 @@ model BankStatement {
   source        String    @default("csv")
   createdAt     DateTime  @default(now()) @map("created_at")
 
-  org          Org               @relation(fields: [orgId], references: [id])
+  org          Org                @relation(fields: [orgId], references: [id])
   companyAcct  CompanyBankAccount @relation(fields: [companyAcctId], references: [id])
   transactions BankTransaction[]
 
@@ -206,11 +207,12 @@ model BankTransaction {
   category     String?
   createdAt    DateTime   @default(now()) @map("created_at")
 
-  org         Org               @relation(fields: [orgId], references: [id])
-  statement   BankStatement     @relation(fields: [statementId], references: [id], onDelete: Cascade)
-  payee       Payee?            @relation(fields: [payeeId], references: [id])
-  suggestions MatchSuggestion[]
-  payments    Payment[]
+  org            Org                @relation(fields: [orgId], references: [id])
+  statement      BankStatement      @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  payee          Payee?             @relation(fields: [payeeId], references: [id])
+  suggestions    MatchSuggestion[]
+  payments       Payment[]
+  dashboardCards DashboardCardTxn[]
 
   @@index([statementId])
   @@index([orgId, matchState])
@@ -260,6 +262,12 @@ model Payment {
   txn         BankTransaction?  @relation(fields: [txnId], references: [id])
   suggestions MatchSuggestion[]
 
+  // One bank transaction settles exactly one payment — without this, a
+  // double-click or overlapping bulk-confirm in Bank Reconciliation could
+  // create two Payment rows for the same money (a real bug found and fixed).
+  // Postgres allows unlimited NULLs under a unique index, so on-account
+  // payments (txnId not yet set) are unaffected.
+  @@unique([txnId])
   @@index([invoiceId])
   @@index([vendorId])
   @@map("payment")
@@ -295,11 +303,42 @@ model InvoiceExtraction {
   invoiceId       String?  @map("invoice_id")
   createdAt       DateTime @default(now()) @map("created_at")
 
-  org           Org      @relation(fields: [orgId], references: [id])
+  org            Org      @relation(fields: [orgId], references: [id])
   uploadedByUser AppUser? @relation(fields: [uploadedBy], references: [id])
   matchedVendor  Vendor?  @relation(fields: [matchedVendorId], references: [id])
   invoice        Invoice? @relation(fields: [invoiceId], references: [id])
 
   @@index([orgId, status])
   @@map("invoice_extraction")
+}
+
+// A user-defined KPI card built from a hand-picked, explicit set of already
+// categorized bank transactions — e.g. "Ad spend Q1" or "Founder loan repayments".
+// Membership is a frozen snapshot (not a live filter/rule) so the number behind
+// the card is always traceable to the exact transactions the user chose, which
+// matters for an auditor: the card can't silently drift as new transactions
+// arrive or get recategorized.
+model DashboardCard {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org   Org                @relation(fields: [orgId], references: [id])
+  items DashboardCardTxn[]
+
+  @@index([orgId])
+  @@map("dashboard_card")
+}
+
+model DashboardCardTxn {
+  cardId String @map("card_id")
+  txnId  String @map("txn_id")
+
+  card DashboardCard   @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  txn  BankTransaction @relation(fields: [txnId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, txnId])
+  @@index([txnId])
+  @@map("dashboard_card_txn")
 }

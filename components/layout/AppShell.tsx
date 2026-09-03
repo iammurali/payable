@@ -90,9 +90,36 @@ const navItems = [
       </svg>
     ),
   },
+  {
+    href: '/finance',
+    label: 'Finance Overview',
+    icon: (
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 4.5v7M10 6.2c0-.9-.9-1.5-2-1.5s-2 .6-2 1.5c0 2 4 1 4 3 0 .9-.9 1.5-2 1.5s-2-.6-2-1.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    href: '/audit',
+    label: 'Audit Trail',
+    icon: (
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <path d="M2 4h12M2 8h8M2 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="13" cy="11.5" r="2.5" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M13 10.3v1.3l.9.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
 ]
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  viewerRole = 'owner',
+}: {
+  children: React.ReactNode
+  viewerRole?: 'owner' | 'accountant' | 'auditor'
+}) {
   const [collapsed, setCollapsed] = useState(false)
   const pathname = usePathname()
   const { dark, toggle } = useDarkMode()
@@ -130,8 +157,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             style={{
               width: 26,
               height: 26,
-              background: 'var(--brand)',
-              borderRadius: 6,
+              background: 'linear-gradient(155deg, var(--brand), var(--brand-deep))',
+              borderRadius: 7,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -160,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 gap: 7,
                 background: 'var(--brand)',
                 color: '#fff',
-                borderRadius: 7,
+                borderRadius: 8,
                 padding: '7px 12px',
                 fontWeight: 600,
                 fontSize: 12.5,
@@ -190,9 +217,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   alignItems: 'center',
                   gap: 9,
                   padding: collapsed ? '8px 10px' : '8px 10px',
-                  borderRadius: 7,
+                  borderRadius: 8,
                   marginBottom: 2,
-                  color: active ? 'var(--brand)' : 'var(--text-mid)',
+                  color: active ? 'var(--brand-deep)' : 'var(--text-mid)',
                   background: active ? 'var(--brand-tint)' : 'transparent',
                   fontWeight: active ? 600 : 500,
                   fontSize: 13,
@@ -218,9 +245,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               alignItems: 'center',
               gap: 9,
               padding: '8px 10px',
-              borderRadius: 7,
+              borderRadius: 8,
               marginBottom: 4,
-              color: pathname === '/company' ? 'var(--brand)' : 'var(--text-mid)',
+              color: pathname === '/company' ? 'var(--brand-deep)' : 'var(--text-mid)',
               background: pathname === '/company' ? 'var(--brand-tint)' : 'transparent',
               fontWeight: pathname === '/company' ? 600 : 500,
               fontSize: 13,
@@ -362,6 +389,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        {viewerRole === 'auditor' && (
+          <div
+            style={{
+              padding: '7px 20px', background: 'var(--warning-bg)', borderBottom: '1px solid var(--warning-border)',
+              color: 'var(--warning-text)', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7,
+              flexShrink: 0,
+            }}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warning-text)' }} />
+            Auditor mode — read-only. Switch modes in Company Account to make changes.
+          </div>
+        )}
 
         <main style={{ flex: 1, overflowY: 'auto' }}>{children}</main>
       </div>
